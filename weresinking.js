@@ -115,6 +115,10 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                                 <div id="bustedDice" class="diceColumn"></div>
                             </div>
                             <div id="breaches"></div>
+                            <div id="chests">
+                                <div id="testChest3" class="chest"></div>
+                                <div id="testChest4" class="chest"></div>
+                            </div>
                             <div id="breachesColumnDials" class="dialColumn"></div>
                         </div>
                         <div id="cannonsColumnWrapper" class="column">

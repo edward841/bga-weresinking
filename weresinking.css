@@ -721,6 +721,17 @@
     margin-right: 10px;
 }
 
+#chests {
+    display: flex;
+    align-content: center;
+}
+
+#chests > .chest {
+    margin-right: 0px;
+    margin-bottom: 0px;
+    margin-top: 10px;
+}
+
 .chest[data-value="Backside"] {
     background-position-y: 0px;
 }
