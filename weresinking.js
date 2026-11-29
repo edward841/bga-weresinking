@@ -146,6 +146,10 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 <b id="myCharacterLabel">${_('My character')}</b>
                 <div id="myCharacterItemsWrapper" class="flexRow">
                     <div id="myCharacter" class="sheet characterSheet actionSide" data-color="${playerColor}"></div>
+                    <div id="myChests">
+                        <div id="testChest1" class="chest" data-value="2pts"></div>
+                        <div id="testChest2" class="chest" data-value="Upgrade"></div>
+                    </div>
                 </div>
             </div>
             <div id="myCrewWrapper" class="whiteblock">
