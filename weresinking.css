@@ -197,6 +197,10 @@
     /* If you want to adjust this, also adjust the details of this.gapBetweenCannonsAndBreaches and #cannonsColumn*/
 }
 
+#breaches {
+    margin-top: var(--gap-under-board);
+}
+
 #cannonsColumnWrapper {
     margin-left: 70px;
 }
@@ -595,7 +599,7 @@
     width: 102px;
     height: 102px;
     border-radius: 51px;
-    margin-bottom: var(--gap-between-dials);
+    margin-top: var(--gap-between-dials);
     background-image: url('img/Dials.jpg');
 }
 

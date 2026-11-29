@@ -2026,6 +2026,21 @@ class Game extends \Table
         $this->stResolveEnemyDice();
     }
 
+    public function debug_resolveWater()
+    {
+        $this->resolveBasicWater();
+    }
+
+    public function debug_resolveBreach()
+    {
+        $this->resolveBasicBreach();
+    }
+
+    public function debug_resolveCannon()
+    {
+        $this->resolveBasicCannon();
+    }
+
     // Helper Functions! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     public function getStateName()
     {
