@@ -1766,6 +1766,31 @@ class Game extends \Table
      */
     protected function populateDatabase()
     {
+        // STEP B: Ship Assembly (chest setup)
+        // Shuffle the chests and set two aside for each hull section
+        $allChests = ["2pts", "4pts", "6pts", "1Reroll", "2Rerolls", "Upgrade", "Upgrade", "Upgrade", "ExtraCannon", "Empty"];
+        $remainingChests = array_fill(0, 10, true);
+        $selectedChests = [];
+        while (count($selectedChests) < 6)
+        {
+            $rand = \bga_rand(0, 9);
+            if ($remainingChests[$rand])
+            {
+                $remainingChests[$rand] = false;
+                $selectedChests[] = $allChests[$rand];
+            }
+        }
+        $tableRows = [];
+        for ($level = -1; $level > -4; $level--)
+        {
+            for ($i = 0; $i < 2; $i++)
+            {
+                $tableRows[] = "('$level', '" . array_pop($selectedChests) . "')";
+            }
+        }
+        $sqlData = implode(',', $tableRows);
+        $this->DbQuery("INSERT INTO `chests` (`location`, `value`) VALUES $sqlData;");
+
         // Setup the water cards ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         // Build the deck, make player hands, setup the water and treasure columns
         $waterDeckCards = [];
