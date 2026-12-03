@@ -711,61 +711,43 @@
     background-position-y: 50%;
 }
 
-.chest {
-    width: 69px;
-    height: 33.66px;
-    background-color: red;
+.weresinking-chest {
     background-image: url('img/Chests.jpg');
-    border-radius: 5px;
-    margin-bottom: 5px;
-    margin-right: 10px;
 }
 
-#chests {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-}
-
-#chests > .chest {
-    margin-right: 0px;
-    margin-bottom: 0px;
-    margin-top: 10px;
-}
-
-.chest[data-value="Backside"] {
+.weresinking-chest[data-value="Backside"] {
     background-position-y: 0px;
 }
 
-.chest[data-value="2pts"] {
+.weresinking-chest[data-value="2pts"] {
     background-position-y: 269.333px;
 }
 
-.chest[data-value="4pts"] {
+.weresinking-chest[data-value="4pts"] {
     background-position-y: 235.666px;
 }
 
-.chest[data-value="6pts"] {
+.weresinking-chest[data-value="6pts"] {
     background-position-y: 202px;
 }
 
-.chest[data-value="1Reroll"] {
+.weresinking-chest[data-value="1Reroll"] {
     background-position-y: 168.333px;
 }
 
-.chest[data-value="2Rerolls"] {
+.weresinking-chest[data-value="2Rerolls"] {
     background-position-y: 134.666px;
 }
 
-.chest[data-value="Upgrade"] {
+.weresinking-chest[data-value="Upgrade"] {
     background-position-y: 101px;
 }
 
-.chest[data-value="ExtraCannon"] {
+.weresinking-chest[data-value="ExtraCannon"] {
     background-position-y: 67.333px;
 }
 
-.chest[data-value="Empty"] {
+.weresinking-chest[data-value="Empty"] {
     background-position-y: 33.666px;
 }
 

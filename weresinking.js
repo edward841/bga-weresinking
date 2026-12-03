@@ -213,8 +213,13 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 dojo.create("div", {id: `dial_${dial['id']}`, class: "dial", 'data-value': dial['dial_value'], 'data-color': gamedatas.players[dial['id']].color}, parentElement);
             }
             
-            // Available Chests in the Breaches Column
-            gamedatas.chests.forEach(id => dojo.create('div', {'id': 'chest_' + id, 'class': 'chest'}, 'chests'));
+            // Display available chests in the Breaches Column
+            this.chestStock = new BgaCards.LineStock(this.chestManager, document.getElementById('chests'), {
+                center: true,
+                direction: 'column',
+                gap: '10px',
+            });
+            this.chestStock.addCards(gamedatas.chests);
 
             // Controls the amount of space for cards (the height of the gap between the board and the player hand)
             this.correctGapUnderBoard();
@@ -374,6 +379,23 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 isCardVisible: (card) => card.location === 'breachesColumn',
                 cardWidth: this.cardWidth,
                 cardHeight: this.cardHeight,
+                cardBorderRadius: '5px',
+                cardClickEventFilter: 'all', 
+            });
+
+            this.chestManager = new BgaCards.Manager({
+                animationManager: this.animationManager,
+                type: `weresinking-chest`,
+                getId: (chest) => chest.id,
+                setupFrontDiv: (chest, div) => {
+                    div.dataset.value = chest.value;
+                },
+                setupBackDiv: (chest, div) => {
+                    div.dataset.value = chest.value;
+                },
+                isCardVisible: (chest) => true,//chest.value !== 'Backside',
+                cardWidth: 69,
+                cardHeight: 33.666,
                 cardBorderRadius: '5px',
                 cardClickEventFilter: 'all', 
             });
@@ -1126,8 +1148,8 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             console.log('notif_sinkingProcedures');
             console.log(notif);
     
-            // Create a chest for each chest id
-            notif.chests.forEach(id => dojo.create('div', {'id': 'chest_' + id, 'class': 'chest'}, 'chests'));
+            // Create a chest for each chest
+            notif.chests.forEach(id => this.chestStock.addCard({'id': id, 'value': 'Backside'}));
 
             // Adjust water threshold sheet
             switch (notif.thresholdLevel)
@@ -1257,7 +1279,9 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             console.log('notif_resolveBasicCannon');
             console.log(notif);
         
-            this.bustedCannons.addCard(notif.card, {fromStock: this.cannons});
+            var card = notif.card;
+            card.location = 'breachesColumn';
+            this.bustedCannons.addCard(card, {fromStock: this.cannons});
             
             // We have to find the correct die so the value doesnt change
             var bustedDie = null;

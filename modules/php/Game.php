@@ -1338,6 +1338,7 @@ class Game extends \Table
             
             $cannons = array_values($this->cannons->getCardsInLocation('breachesColumn'));
             $breaches = array_values($this->breaches->getCardsInLocation('breachesColumn'));
+            $chests = array_keys($this->getCollectionFromDB("SELECT `chest_id` FROM `chests` WHERE `location` = '0'"));
 
             // Filter out the breaches that have failed or are too big for the current number of hammers
             $breaches = array_values(array_filter($breaches, function($card, $key) {
@@ -1345,7 +1346,7 @@ class Game extends \Table
                     $this->tokens['breaches'][$card['type']]['scale'] <= count($this->globals->get('LIST')['availableHammers']); 
             }, ARRAY_FILTER_USE_BOTH));
 
-            $args['possibleToPatch'] = ['cannon' => $cannons, 'breach' => $breaches];
+            $args['possibleToPatch'] = ['cannon' => $cannons, 'breach' => $breaches, 'chest' => $chests];
         }
         else
         {
@@ -1648,7 +1649,12 @@ class Game extends \Table
         }
         $result['attackDice'] = $dice;
 
-        $result['chests'] = array_keys($this->getCollectionFromDB("SELECT `chest_id` FROM `chests` WHERE `location`='0'"));
+        $result['chests'] = array();
+        foreach ($this->getCollectionFromDB("SELECT `chest_id`, `location`, `value` FROM `chests`") as $id => $details)
+        {
+            if ($details['location'] == 0)
+                $result['chests'][] = ['id' => $id, 'value' => 'Backside'];
+        }
 
         // Developer Help: (may want to delete or comment for final version)
         $result['constants'] = get_defined_constants(true)['user'];
