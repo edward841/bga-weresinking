@@ -212,6 +212,9 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     continue; // For spectators when no dial should be displayed before they are declared
                 dojo.create("div", {id: `dial_${dial['id']}`, class: "dial", 'data-value': dial['dial_value'], 'data-color': gamedatas.players[dial['id']].color}, parentElement);
             }
+            
+            // Available Chests in the Breaches Column
+            gamedatas.chests.forEach(id => dojo.create('div', {'id': 'chest_' + id, 'class': 'chest'}, 'chests'));
 
             // Controls the amount of space for cards (the height of the gap between the board and the player hand)
             this.correctGapUnderBoard();
@@ -1122,6 +1125,9 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
         {
             console.log('notif_sinkingProcedures');
             console.log(notif);
+    
+            // Create a chest for each chest id
+            notif.chests.forEach(id => dojo.create('div', {'id': 'chest_' + id, 'class': 'chest'}, 'chests'));
 
             // Adjust water threshold sheet
             switch (notif.thresholdLevel)

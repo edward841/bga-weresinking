@@ -88,16 +88,20 @@ class Game extends \Table
         ));
         if ($waterCardNbr >= $waterThreshold)
         {
+            // Sinking procedures here
+            // STEP 1: Remove the lowest section of the ship from the game and take out its two Chest Tokens (without revealing them)
+            // STEP 2: Place the Chest Tokens face-down in the bottom of the Breaches Column
+            $thresholdLevel *= -1;
+            $chestIds = array_keys($this->getCollectionFromDB("SELECT `chest_id` FROM `chests` WHERE `location`='$thresholdLevel'"));
+            $this->DbQuery("UPDATE `chests` SET `location`='0' WHERE `location`='$thresholdLevel'");
+            $thresholdLevel *= -1;
+
             $this->notify->all('sinkingProcedures', clienttranslate('The number of cards is equal to or greater than the Water Threshold. Continue on to sinking procedures.'), array(
                 'playerNbr' => $this->getPlayersNumber(),
                 'thresholdLevel' => $this->globals->get('THRESHOLD_LEVEL'),
                 'deckNbr' => $this->water->countCardInLocation('deck') + $this->water->countCardInLocation('discard') + $this->water->countCardInLocation('waterColumn') + $this->water->countCardInLocation('treasureColumn'),
+                'chests' => $chestIds,
             ));
-
-            // Sinking procedures here
-            // STEP 1: Remove the lowest section of the ship from the game and take out its two Chest Tokens (without revealing them)
-            // STEP 2: Place the Chest Tokens face-down in the bottom of the Breaches Column
-            // TODO Implement chests...
 
             // STEP 3: Move the Threshold Sheet to the next level
             $thresholdLevel = $this->globals->inc('THRESHOLD_LEVEL', 1);
@@ -1643,6 +1647,8 @@ class Game extends \Table
             }
         }
         $result['attackDice'] = $dice;
+
+        $result['chests'] = array_keys($this->getCollectionFromDB("SELECT `chest_id` FROM `chests` WHERE `location`='0'"));
 
         // Developer Help: (may want to delete or comment for final version)
         $result['constants'] = get_defined_constants(true)['user'];
