@@ -181,6 +181,11 @@
 #breachesColumnWrapper {
     margin-left: 65px;
     width: 120px;
+
+    /* This here sorcery shall magically fix all my whitespace between children struggles! */
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-under-board);
 }
 
 .permanentBreach {
@@ -191,14 +196,21 @@
     margin-bottom: 5px; /* The spacing between two permanent breaches */
 }
 
+/* Eliminate whitespace between permanent breaches and the next item */
 #permanentBreaches > .permanentBreach:last-child {
-    margin-bottom: var(--gap-under-board);
-    /* Matching the margin-bottom: 15px of the #gameboard */
-    /* If you want to adjust this, also adjust the details of this.gapBetweenCannonsAndBreaches and #cannonsColumn*/
+    margin-bottom: 0px;
+}
+
+#bustedCannonsWrapper {
+    display: none;
 }
 
 #breaches {
-    margin-top: var(--gap-under-board);
+    display: none;
+}
+
+#chests {
+    display: none;
 }
 
 #cannonsColumnWrapper {

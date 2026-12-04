@@ -213,14 +213,6 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 dojo.create("div", {id: `dial_${dial['id']}`, class: "dial", 'data-value': dial['dial_value'], 'data-color': gamedatas.players[dial['id']].color}, parentElement);
             }
             
-            // Display available chests in the Breaches Column
-            this.chestStock = new BgaCards.LineStock(this.chestManager, document.getElementById('chests'), {
-                center: true,
-                direction: 'column',
-                gap: '10px',
-            });
-            this.chestStock.addCards(gamedatas.chests);
-
             // Controls the amount of space for cards (the height of the gap between the board and the player hand)
             this.correctGapUnderBoard();
             
@@ -441,23 +433,63 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             this.bustedCannons.setSort((a, b) => a.type - b.type);
             this.bustedCannons.onCardCountChange = (cardCount) => {
                 dojo.style('bustedCannonsWrapper', 'height', `${this.calculateStockHeight(cardCount, this.bigCardGap)}px`);
+                if (cardCount == 0)
+                    dojo.style('bustedCannonsWrapper', 'display', `none`);
+                else
+                    dojo.style('bustedCannonsWrapper', 'display', `block`);
             };
 
             this.breachesDeck = this.setupDeck('breachesDrawPile', this.breachesManager, gamedatas.deckCount.breaches);
             this.breaches = this.setupColumnStock('breachesColumn', 'breaches', this.breachesManager, this.bigCardGap);
             this.breaches.onCardCountChange = (cardCount) => {
                 dojo.style('breaches', 'height', `${this.calculateStockHeight(cardCount, this.bigCardGap)}px`);
+                if (cardCount == 0)
+                    dojo.style('breaches', 'display', `none`);
+                else
+                    dojo.style('breaches', 'display', `block`);
             };
 
             this.operationalCannons = this.setupColumnStock('cannonsColumn', null, this.cannonsManager, this.bigCardGap);
             this.operationalCannons.onSelectionChange = (selection, lastChange) => this.updatePageTitle();
             this.operationalCannons.onCardCountChange = (cardCount) => {dojo.style('operationalCannonsWrapper', 'height', `${this.calculateStockHeight(cardCount, this.bigCardGap)}px`)};
 
+            // Display available chests in the Breaches Column
+            this.chests = new BgaCards.LineStock(this.chestManager, document.getElementById('chests'), {
+                center: true,
+                direction: 'column',
+                gap: '10px',
+            });
+            this.chests.onCardCountChange = (cardCount) => {
+                if (cardCount == 0)
+                    dojo.style('chests', 'display', `none`);
+                else
+                    dojo.style('chests', 'display', `flex`);
+            };
+            this.chests.addCards(gamedatas.chests);
+
+            this.myChests = new BgaCards.LineStock(this.chestManager, document.getElementById('myChests'), {
+                center: true,
+                direction: 'column',
+                gap: '10px',
+            });
+            this.myChests.addCards(gamedatas.myChests);
+
             // Set it up so you cannot select a cannon and breach at the same time
             this.resetBreachesSelection();
             this.bustedCannons.onSelectionChange = (selection, lastChanged) => {
                 if (selection.length > 0) 
+                {
                     this.breaches.unselectAll();
+                    this.chests.unselectAll();
+                }
+                this.updatePageTitle();
+            };
+            this.chests.onSelectionChange = (selection, lastChanged) => {
+                if (selection.length > 0)
+                {
+                    this.bustedCannons.unselectAll();
+                    this.breaches.unselectAll();
+                }
                 this.updatePageTitle();
             };
 
@@ -643,6 +675,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                         {
                             this.bustedCannons.setSelectionMode('single', args.args.possibleToPatch.cannon);    
                             this.breaches.setSelectionMode('single', args.args.possibleToPatch.breach);
+                            this.chests.setSelectionMode('single', args.args.possibleToPatch.chest);
                         }
                         else if (args.args.possibleActions.includes('ContributeHammer'))
                         {
@@ -834,14 +867,15 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                             }, {color: 'primary', disabled: this.waterDeck.getSelection().length == 0});
                         if (args.possibleActions.includes('Patch'))
                             this.statusBar.addActionButton(_('Patch'), () => {
-                                card = this.bustedCannons.getSelection().concat(this.breaches.getSelection())[0];
+                                card = this.bustedCannons.getSelection().concat(this.breaches.getSelection()).concat(this.chests.getSelection())[0];
                                 this.bga.actions.performAction("actPatch", {
                                     'cardId': card.id,
-                                    'type': card.type,
+                                    'type': card.type ?? 'chest',
                                 });
                                 this.bustedCannons.unselectAll();
                                 this.breaches.unselectAll();
-                            }, {color: 'primary', disabled: this.bustedCannons.getSelection().length != 1 && this.breaches.getSelection().length != 1});
+                                this.chests.unselectAll();
+                            }, {color: 'primary', disabled: this.bustedCannons.getSelection().length + this.breaches.getSelection().length + this.chests.getSelection().length == 0});
                         else if (args.possibleActions.includes('ContributeHammer'))
                         {
                             this.statusBar.addActionButton(_('Yes'), () => {
@@ -986,7 +1020,10 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
         {
             this.breaches.onSelectionChange = (selection, lastChanged) => {
                 if (selection.length > 0) 
+                {
                     this.bustedCannons.unselectAll();
+                    this.chests.unselectAll();
+                }
                 this.updatePageTitle();
             };
             this.breaches.unselectAll();
@@ -1112,6 +1149,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             // Ignore notifications! These notifications have private versions, communicating private information privy only to the current player
             this.notifqueue.setIgnoreNotificationCheck('actDraw', (notif) => (notif.args.player_id == this.player_id));
             this.notifqueue.setIgnoreNotificationCheck('actDiscard', (notif) => (notif.args.player_id == this.player_id));
+            this.notifqueue.setIgnoreNotificationCheck('actPatch', (notif) => (notif.args.player_id == this.player_id));
         },  
         
         // From this point and below, you can write your game notifications handling methods
@@ -1149,7 +1187,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             console.log(notif);
     
             // Create a chest for each chest
-            notif.chests.forEach(id => this.chestStock.addCard({'id': id, 'value': 'Backside'}));
+            notif.chests.forEach(id => this.chests.addCard({'id': id, 'value': 'Backside'}));
 
             // Adjust water threshold sheet
             switch (notif.thresholdLevel)
@@ -1521,6 +1559,11 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     // Fix breaches selection (since it may be forcefully selecting a multi-breach)
                     this.resetBreachesSelection();
                     this.breachesDeck.addCard(notif.card);
+                    break;
+
+                case 'chest':
+                    this.chests.unselectAll();
+                    this.myChests.addCard(notif.chest, {fromStock: this.chests});
                     break;
             }
             

@@ -880,12 +880,20 @@ class Game extends \Table
     }
 
     // Handle different types of problems differently (cannon vs breach vs TODO chest)
+    // Type is a little confusing it depends on what kind of thing is being described here...
+    // For cannons: type will be one of {'1', '2', '3'} to indicate its strength (single, double, or triple)
+    // For breaches: type will be the name of the breach, one of {'minor', 'major', 'massive', 'monster'}
+    // For chests: type will simply be 'chest'
     public function actPatch(int $cardId, string $type)
     {
         $this->debug("\n\nactPatch: cardId: $cardId, type: $type\n\n");
+
+        // Problem is the kind of thing: 'cannon', 'breach', or 'chest' so we can handle it appropriately (must be one of the keys of $args['possibleToPatch'])
         $problem = 'cannon';
         if (strlen($type) > 1)
             $problem = 'breach';
+        else if ($type === 'chest')
+            $problem = $type;
 
         // Safety checks first!
         $args = $this->argResolvePatch();
@@ -893,7 +901,7 @@ class Game extends \Table
         $message = '';
         if (!in_array('Patch', $args['possibleActions']))
             $message = 'Patch is not in the possible actions';
-        else if (count($args['possibleToPatch']['cannon']) + count($args['possibleToPatch']['breach']) == 0)
+        else if (count($args['possibleToPatch']['cannon']) + count($args['possibleToPatch']['breach']) + count($args['possibleToPatch']['chest']) == 0)
             $message = 'There is nothing broken right now that can be patched!';
         else if (!in_array($cardId, ($possibleToPatch = array_column($args['possibleToPatch'][$problem], 'id'))))
         {
@@ -957,6 +965,21 @@ class Game extends \Table
 
                     $this->gamestate->setPlayersMultiactive(array($list['availableHammers'][$list['pledgeIndex']]), null, true);
                 }
+                break;
+
+            case 'chest':
+                $this->DbQuery("UPDATE `chests` SET `location`='$playerId' WHERE `chest_id`='$id'");
+                $this->notify->all('actPatch', clienttranslate('${player_name} busted open a chest'), array(
+                    'player_id' => $playerId,
+                    'player_name' => $this->getPlayerNameById((int) $playerId),
+                    'chest_id' => $id,
+                    'problem' => $problem,
+                ));
+                $this->notify->player(intval($playerId), 'actPatchPrivate', clienttranslate('You busted open a chest'), array(
+                    'chest_id' => $id,
+                    'chest' => ['id': $id, 'value': $this->getUniqueValueFromDB("SELECT `value` FROM `chests` WHERE `chest_id`='$id'"),
+                    'problem' => $problem,
+                ));
                 break;
         }
     
@@ -1338,7 +1361,7 @@ class Game extends \Table
             
             $cannons = array_values($this->cannons->getCardsInLocation('breachesColumn'));
             $breaches = array_values($this->breaches->getCardsInLocation('breachesColumn'));
-            $chests = array_keys($this->getCollectionFromDB("SELECT `chest_id` FROM `chests` WHERE `location` = '0'"));
+            $chests = array_map(fn($id) => ['id' => $id, 'value' => 'Backside'], array_keys($this->getCollectionFromDB("SELECT `chest_id` FROM `chests` WHERE `location` = '0'")));
 
             // Filter out the breaches that have failed or are too big for the current number of hammers
             $breaches = array_values(array_filter($breaches, function($card, $key) {
@@ -1650,10 +1673,13 @@ class Game extends \Table
         $result['attackDice'] = $dice;
 
         $result['chests'] = array();
+        $result['myChests'] = array();
         foreach ($this->getCollectionFromDB("SELECT `chest_id`, `location`, `value` FROM `chests`") as $id => $details)
         {
             if ($details['location'] == 0)
                 $result['chests'][] = ['id' => $id, 'value' => 'Backside'];
+            else if ($details['location' === $currentPlayerId)
+                $result['myChests'][] = ['id' => $id, 'value' => $details['value']];
         }
 
         // Developer Help: (may want to delete or comment for final version)

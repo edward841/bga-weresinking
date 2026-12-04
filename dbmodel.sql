@@ -76,7 +76,7 @@ CREATE TABLE IF NOT EXISTS `dice` (
 
 CREATE TABLE IF NOT EXISTS `chests` (
     `chest_id` int(10) unsigned NOT NULL AUTO_INCREMENT,
-    `value` varchar(10) NOT NULL,
+    `value` varchar(12) NOT NULL,
     `location` int(11) NOT NULL,
     PRIMARY KEY (`chest_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 AUTO_INCREMENT=1 ;
