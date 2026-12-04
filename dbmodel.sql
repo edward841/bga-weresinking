@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS `dice` (
   PRIMARY KEY (`die_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 AUTO_INCREMENT=1 ;
 
+-- Value has to be at least size 12 to contain the largest value (11 letters long + null character)
 CREATE TABLE IF NOT EXISTS `chests` (
     `chest_id` int(10) unsigned NOT NULL AUTO_INCREMENT,
     `value` varchar(12) NOT NULL,

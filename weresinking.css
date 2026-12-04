@@ -188,6 +188,10 @@
     gap: var(--gap-under-board);
 }
 
+#permanentBreaches {
+    display: none;
+}
+
 .permanentBreach {
     background-image: url('img/PermanentBreach.jpg');
     width: 120px;
@@ -723,43 +727,44 @@
     background-position-y: 50%;
 }
 
-.weresinking-chest {
-    background-image: url('img/Chests.jpg');
+.weresinking-chest .bga-cards_card-side {
+    background: url('img/Chests.jpg');
+    background-position-x: 0px;
 }
 
-.weresinking-chest[data-value="Backside"] {
+.weresinking-chest-back[data-value="Backside"] {
     background-position-y: 0px;
 }
 
-.weresinking-chest[data-value="2pts"] {
+.weresinking-chest-front[data-value="2pts"] {
     background-position-y: 269.333px;
 }
 
-.weresinking-chest[data-value="4pts"] {
+.weresinking-chest-front[data-value="4pts"] {
     background-position-y: 235.666px;
 }
 
-.weresinking-chest[data-value="6pts"] {
+.weresinking-chest-front[data-value="6pts"] {
     background-position-y: 202px;
 }
 
-.weresinking-chest[data-value="1Reroll"] {
+.weresinking-chest-front[data-value="1Reroll"] {
     background-position-y: 168.333px;
 }
 
-.weresinking-chest[data-value="2Rerolls"] {
+.weresinking-chest-front[data-value="2Rerolls"] {
     background-position-y: 134.666px;
 }
 
-.weresinking-chest[data-value="Upgrade"] {
+.weresinking-chest-front[data-value="Upgrade"] {
     background-position-y: 101px;
 }
 
-.weresinking-chest[data-value="ExtraCannon"] {
+.weresinking-chest-front[data-value="ExtraCannon"] {
     background-position-y: 67.333px;
 }
 
-.weresinking-chest[data-value="Empty"] {
+.weresinking-chest-front[data-value="Empty"] {
     background-position-y: 33.666px;
 }
 

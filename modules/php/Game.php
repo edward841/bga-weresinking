@@ -890,10 +890,10 @@ class Game extends \Table
 
         // Problem is the kind of thing: 'cannon', 'breach', or 'chest' so we can handle it appropriately (must be one of the keys of $args['possibleToPatch'])
         $problem = 'cannon';
-        if (strlen($type) > 1)
-            $problem = 'breach';
-        else if ($type === 'chest')
+        if ($type === 'chest')
             $problem = $type;
+        else if (strlen($type) > 1)
+            $problem = 'breach';
 
         // Safety checks first!
         $args = $this->argResolvePatch();
@@ -968,16 +968,15 @@ class Game extends \Table
                 break;
 
             case 'chest':
-                $this->DbQuery("UPDATE `chests` SET `location`='$playerId' WHERE `chest_id`='$id'");
+                $this->DbQuery("UPDATE `chests` SET `location`='$playerId' WHERE `chest_id`='$cardId'");
                 $this->notify->all('actPatch', clienttranslate('${player_name} busted open a chest'), array(
                     'player_id' => $playerId,
                     'player_name' => $this->getPlayerNameById((int) $playerId),
-                    'chest_id' => $id,
+                    'chest' => ['id' => $cardId, 'value' => 'Backside'],
                     'problem' => $problem,
                 ));
                 $this->notify->player(intval($playerId), 'actPatchPrivate', clienttranslate('You busted open a chest'), array(
-                    'chest_id' => $id,
-                    'chest' => ['id': $id, 'value': $this->getUniqueValueFromDB("SELECT `value` FROM `chests` WHERE `chest_id`='$id'"),
+                    'chest' => ['id' => $cardId, 'value' => $this->getUniqueValueFromDB("SELECT `value` FROM `chests` WHERE `chest_id`='$cardId'")],
                     'problem' => $problem,
                 ));
                 break;
@@ -1261,9 +1260,9 @@ class Game extends \Table
     public function argDeclareDial()
     {
         $possibleActions =  ['bucket', 'plunder'];
-    
-        // TODO incorporate chests here
-        if ($this->breaches->countCardInLocation('breachesColumn') > 0 || $this->cannons->countCardInLocation('breachesColumn') > 0)
+
+        $chestCount = count($this->getCollectionFromDB("SELECT `chest_id` FROM `chests` WHERE `location`='0'"));
+        if ($this->breaches->countCardInLocation('breachesColumn') + $this->cannons->countCardInLocation('breachesColumn') + $chestCount > 0)
             array_push($possibleActions, 'patch');
         
         if ($this->cannons->countCardInLocation('cannonsColumn') > 0)
@@ -1543,10 +1542,11 @@ class Game extends \Table
         $result['players'] = $this->getCollectionFromDb('SELECT `player_id` `id`, `player_score` `score`, `player_color` `color` FROM `player`');
 
         // Hand size and chest size for player panels...
+        $chestCounts = $this->getDoubleKeyCollectionFromDB("SELECT `location`, `chest_id` FROM `chests`");
         foreach (array_keys($result['players']) as $id)
         {
             $result['players'][$id]['handSize'] = $this->water->countCardInLocation('hand', $id);
-            $result['players'][$id]['chestSize'] = 0;
+            $result['players'][$id]['chestSize'] = array_key_exists($id.'', $chestCounts) ? count($chestCounts[$id.'']) : 0;
         }
 
         // Dials!
@@ -1676,9 +1676,11 @@ class Game extends \Table
         $result['myChests'] = array();
         foreach ($this->getCollectionFromDB("SELECT `chest_id`, `location`, `value` FROM `chests`") as $id => $details)
         {
+            // Location 0 = chests in breaches column
             if ($details['location'] == 0)
                 $result['chests'][] = ['id' => $id, 'value' => 'Backside'];
-            else if ($details['location' === $currentPlayerId)
+            // Location === $currentPlayerId are chests the player claimed
+            else if ($details['location'] === $currentPlayerId . '')
                 $result['myChests'][] = ['id' => $id, 'value' => $details['value']];
         }
 

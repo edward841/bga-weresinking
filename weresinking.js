@@ -385,7 +385,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 setupBackDiv: (chest, div) => {
                     div.dataset.value = chest.value;
                 },
-                isCardVisible: (chest) => true,//chest.value !== 'Backside',
+                isCardVisible: (chest) => chest.value !== 'Backside',
                 cardWidth: 69,
                 cardHeight: 33.666,
                 cardBorderRadius: '5px',
@@ -766,6 +766,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     this.resetBreachesSelection();
                     this.bustedCannons.setSelectionMode('none');
                     this.breaches.setSelectionMode('none');
+                    this.chests.setSelectionMode('none');
                     this.playerHand.setSelectionMode('none');
                     this.waterDeck.setSelectionMode('none');
                     break;
@@ -1149,7 +1150,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             // Ignore notifications! These notifications have private versions, communicating private information privy only to the current player
             this.notifqueue.setIgnoreNotificationCheck('actDraw', (notif) => (notif.args.player_id == this.player_id));
             this.notifqueue.setIgnoreNotificationCheck('actDiscard', (notif) => (notif.args.player_id == this.player_id));
-            this.notifqueue.setIgnoreNotificationCheck('actPatch', (notif) => (notif.args.player_id == this.player_id));
+            this.notifqueue.setIgnoreNotificationCheck('actPatch', (notif) => (notif.args.player_id == this.player_id && notif.args.problem === 'chest'));
         },  
         
         // From this point and below, you can write your game notifications handling methods
@@ -1219,6 +1220,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             if (this.breaches.getCardCount() > 0)
             {
                 this.breachesDeck.addCards(this.breaches.getCards().map(card => ({id: card.id,})));
+                dojo.style('permanentBreaches', 'display', 'block');
                 dojo.create('div', {class: 'permanentBreach'}, 'permanentBreaches');
                 this.permanentBreaches++;
                 this.correctBreachesColumnSpacing();
@@ -1426,10 +1428,8 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     source = this.waterDeck;
                     break;
             }
-            //if (source != this.waterDeck)   
             source.removeCard(card, {slideTo: this.getPlayerPanelElement(notif.player_id)});
             
-            // TODO Need to animate moving it to player panel
             this.handSizeCounters[notif.player_id].incValue(1);
             this.correctGapUnderBoard();
         },
@@ -1563,10 +1563,23 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 
                 case 'chest':
                     this.chests.unselectAll();
-                    this.myChests.addCard(notif.chest, {fromStock: this.chests});
+                    this.chests.removeCard(notif.chest, {slideTo: this.getPlayerPanelElement(notif.player_id)});
+                    console.log('chestSizeCounters...', this.chestSizeCounters);
+                    this.chestSizeCounters[notif.player_id].incValue(1);
                     break;
             }
             
+        },
+
+        notif_actPatchPrivate: function(notif)
+        {
+            switch (notif.problem)
+            {
+                case 'chest':
+                    this.myChests.addCard(notif.chest, {fromStock: this.chests});
+                    this.chestSizeCounters[this.bga.players.getCurrentPlayerId()].incValue(1);
+                    break;
+            }
         },
 
         notif_actPlayCard: function(notif)
