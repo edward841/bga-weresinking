@@ -927,6 +927,20 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                         this.playerHand.setSelectionMode('none');
                     }, {color: 'primary', disabled: this.playerHand.getSelection().length == 0});
             }
+        
+            if (!this.myChests.isEmpty())
+            {
+                let playableChests = {
+                    'ExtraCannon': _('Extra Single Cannon'),
+                    'Upgrade': _('Upgrade Cannon'),
+                    '1Reroll': _('One Blank Cannon Die Reroll'),
+                    '2Rerolls': _('Two Blank Cannon Die Rerolls')
+                };
+                let chests = this.myChests.getCards().forEach((chest) => {
+                    if (playableChests[chest.value] != undefined)
+                        this.statusBar.addActionButton(_('Play Chest: ') + playableChests[chest.value], () => this.bga.actions.performAction('actPlayChest', {'chestId':chest.id}, {checkAction: false, checkPossibleAction: false}));
+                });
+            }
         },      
 
         ///////////////////////////////////////////////////
@@ -1321,7 +1335,8 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
         
             var card = notif.card;
             card.location = 'breachesColumn';
-            this.bustedCannons.addCard(card, {fromStock: this.cannons});
+            dojo.style('bustedCannons', 'display', 'flex');
+            this.bustedCannons.addCard(card, {fromStock: this.operationalCannons});
             
             // We have to find the correct die so the value doesnt change
             var bustedDie = null;
@@ -1735,6 +1750,32 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     break;
             }
             this.correctGapUnderBoard();    
+        },
+
+        notif_actPlayChest: function(notif)
+        {
+            console.log('notif_actPlayChest');
+            console.log(notif);
+
+            switch (notif.chest.value)
+            {
+                case 'ExtraCannon':
+                    this.operationalCannons.addCard(notif.cannon);
+                    break;
+                    
+                case 'Upgrade':
+                    break;
+
+                case '1Reroll':
+                    break;
+                    
+                case '2Reroll':
+                    break;
+            }
+            
+            if (notif.player_id == this.bga.players.getCurrentPlayerId()) 
+                this.myChests.removeCard(notif.chest, {fadeOut: true});
+            this.updatePageTitle();
         },
 
         notif_endScores: function(notif)

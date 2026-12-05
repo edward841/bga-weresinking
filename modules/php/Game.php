@@ -17,6 +17,8 @@
 declare(strict_types=1);
 namespace Bga\Games\weresinking;
 use Bga\GameFramework\Actions\Types\IntArrayParam;
+use Bga\GameFramework\Actions\CheckAction;
+use Bga\GameFramework\UserException;
 
 require_once(APP_GAMEMODULE_PATH . "module/table/table.game.php");
 
@@ -1222,6 +1224,52 @@ class Game extends \Table
 
         // TODO If we need input from a different player we need to give them activeplayer
         $this->gamestate->nextState($nextAction);
+    }
+
+    #[CheckAction(false)]
+    public function actPlayChest(int $chestId)
+    {
+        // Check that it is possible to play this chest
+        $playerId = $this->getCurrentPlayerId();
+        if ($this->isSpectator())
+            throw new UserException("Spectators cannot perform this action");
+        $chest = $this->getNonEmptyObjectFromDB("SELECT `location`, `value` FROM `chests` WHERE `chest_id`='$chestId'");
+        if ($chest['location'] !== $playerId)
+            throw new UserException("You cannot play a chest you don't have");
+
+        $chest['id'] = $chestId;
+        unset($chest['location']);
+
+        switch ($chest['value'])
+        {
+            case 'ExtraCannon':
+                $cannon = $this->getObjectFromDB("SELECT `card_id` id, `card_type` type FROM `cannon` WHERE `card_type`='1' AND `card_location`='deck'");
+                $cannon['location'] = 'cannonsColumn';
+                $this->addToColumn($cannon['location'], null, $cannon['id']);
+                $this->notify->all('actPlayChest', clienttranslate('${player_name} played a chest giving us an Extra Single Cannon'), array(
+                    'player_id' => $playerId,
+                    'player_name' => $this->getPlayerNameById((int) $playerId),
+                    'chest' => $chest,
+                    'cannon' => $cannon,
+                ));
+                break;
+
+            case 'Upgrade':
+                break;
+
+            case '1Reroll':
+                break;
+
+            case '2Rerolls':
+                break;
+
+            default:
+                throw new UserException("This chest does not play");
+        }
+
+        // If we made it this far, it was a huge success and we must now remove the chest from the players supply
+        // We'll arbitrarily call -10 the used chests pile, it could be anything less than -3 but wanted a decent gap to avoid confusion
+        $this->DbQuery("UPDATE `chests` SET `location`='-10' WHERE `chest_id`='$chestId'");
     }
 
     public function actPass()

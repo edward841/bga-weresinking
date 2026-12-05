@@ -732,6 +732,10 @@
     background-position-x: 0px;
 }
 
+#myChests {
+    margin-right: 10px;
+}
+
 .weresinking-chest-back[data-value="Backside"] {
     background-position-y: 0px;
 }
