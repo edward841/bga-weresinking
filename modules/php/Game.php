@@ -1246,15 +1246,41 @@ class Game extends \Table
                 $cannon = $this->getObjectFromDB("SELECT `card_id` id, `card_type` type FROM `cannon` WHERE `card_type`='1' AND `card_location`='deck'");
                 $cannon['location'] = 'cannonsColumn';
                 $this->addToColumn($cannon['location'], null, $cannon['id']);
+                $die = ['id' => $cannon['id'], 'color' => 'Cannon'.$cannon['type'], 'face' => $this->getUniqueValueFromDB("SELECT `value` FROM `dice` WHERE `die_id`='{$cannon['id']}'")];
                 $this->notify->all('actPlayChest', clienttranslate('${player_name} played a chest giving us an Extra Single Cannon'), array(
                     'player_id' => $playerId,
                     'player_name' => $this->getPlayerNameById((int) $playerId),
                     'chest' => $chest,
                     'cannon' => $cannon,
+                    'die' => $die,
                 ));
                 break;
 
             case 'Upgrade':
+                $cannonId = 9; // TODO this is placeholder for actual input...
+                $cannon = $this->getObjectFromDB("SELECT `card_id` id, `card_type` type, `card_location` location, `card_location_arg` FROM `cannon` WHERE `card_id`='$cannonId'");
+                if ($cannon['type'] === '3')
+                    throw new UserException(clienttranslate("Cannot upgrade a Triple-Shot Cannon"));
+
+                $newType = intval($cannon['type']) + 1;
+                $newCannonId = $this->getUniqueValueFromDB("SELECT `card_id` FROM `cannon` WHERE `card_location`='deck' AND `card_type`='$newType'");
+
+                // Check for the unlikely edge case where there is no such cannon card available (they could have 3 doubles and a single, impossible to get a fourth double)
+                if ($newCannonId == null)
+                    throw new UserException(clienttranslate("No more {$this->tokens['cannons'][$newType]} available"));
+
+                $this->cannons->moveCard($cannonId, 'deck');
+                $this->cannons->moveCard($newCannonId, $cannon['location'], $cannon['card_location_arg']);
+
+                $die = ['id' => $newCannonId, 'color' => 'Cannon'.$newType, 'face' => $this->getUniqueValueFromDB("SELECT `value` FROM `dice` WHERE `die_id`='$newCannonId'")];
+                //unset($cannon['card_location_arg']);
+                $this->notify->all('actPlayChest', clienttranslate('${player_name} played a chest to upgrade a cannon'), array(
+                    'player_id' => $playerId,
+                    'player_name' => $this->getPlayerNameById((int) $playerId),
+                    'chest' => $chest,
+                    'cannon' => ['id' => $newCannonId, 'type' => $newType, 'location' => $cannon['location']],
+                    'die' => $die,
+                ));
                 break;
 
             case '1Reroll':

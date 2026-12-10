@@ -931,16 +931,24 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             if (!this.myChests.isEmpty())
             {
                 let playableChests = {
-                    'ExtraCannon': _('Extra Single Cannon'),
-                    'Upgrade': _('Upgrade Cannon'),
-                    '1Reroll': _('One Blank Cannon Die Reroll'),
-                    '2Rerolls': _('Two Blank Cannon Die Rerolls')
+                    'ExtraCannon': _('Play Chest: Extra Single Cannon'),
+                    'Upgrade': _('Play Chest: Upgrade Cannon'),
+                    '1Reroll': _('Play Chest: One Blank Cannon Die Reroll'),
+                    '2Rerolls': _('Play Chest: Two Blank Cannon Die Rerolls')
                 };
-                let chests = this.myChests.getCards().forEach((chest) => {
+                let chests = this.myChests.getCards();
+                chests.forEach((chest) => {
                     if (playableChests[chest.value] != undefined)
-                        this.statusBar.addActionButton(_('Play Chest: ') + playableChests[chest.value], () => this.bga.actions.performAction('actPlayChest', {'chestId':chest.id}, {checkAction: false, checkPossibleAction: false}));
-                });
-            }
+                    {
+                        if (chest.value === 'ExtraCannon')
+                            this.statusBar.addActionButton(playableChests[chest.value], () => this.bga.actions.performAction('actPlayChest', {'chestId':chest.id}, {checkAction: false, checkPossibleAction: false}));
+                        else if (chest.value === 'Upgrade')
+                            this.statusBar.addActionButton(playableChests[chest.value], () => 
+                                this.setClientState('client_upgradeCannon', {descriptionmyturn: _("${you} must select your \'Public\' Dial Action")}));
+                        else if (args?.possibleActions?.includes('ShootYeTreasure'))
+                            
+                    }
+                }
         },      
 
         ///////////////////////////////////////////////////
@@ -1761,6 +1769,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             {
                 case 'ExtraCannon':
                     this.operationalCannons.addCard(notif.cannon);
+                    this.operationalDice.addDie(notif.die);
                     break;
                     
                 case 'Upgrade':
