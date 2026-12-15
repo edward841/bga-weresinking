@@ -715,6 +715,26 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                         break;
                 }
             }
+            
+            // Totally seperate clause because could be triggered whether the player is active player or not
+            if (stateName ===  'client_upgradeCannon')
+            {
+                // Make selecting a card in one stock deselect everything in the other
+                this.bustedCannons.setSelectionMode('single');
+                this.bustedCannons.onSelectionChange = (selection, lastChange) => {
+                    if (selection.length > 0)
+                        this.operationalCannons.unselectAll();
+                    this.updatePageTitle()
+                };
+
+                this.operationalCannons.setSelectionMode('single');
+                this.operationalCannons.onSelectionChange = (selection, lastChange) => {
+                    if (selection.length > 0)
+                        this.bustedCannons.unselectAll();
+                    this.updatePageTitle()
+                };
+            }
+
             if (this.isCurrentPlayerActive())
             {
                 if (args.args.possibleActions.includes('Draw') && args.args.location == 'deck')
@@ -803,6 +823,11 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                         'data-color': this.gamedatas.players[this.player_id].color,
                     }, 'myCharacterItemsWrapper');
                     break;
+                
+                case 'client_upgradeCannon':
+                    this.operationalCannons.setSelectionMode('none');
+                    this.bustedCannons.setSelectionMode('none');
+                    break;
             }               
         }, 
 
@@ -828,12 +853,12 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 //                    this.statusBar.addActionButton(_('Pass'), () => this.bga.actions.performAction("actPass"), { color: 'secondary' }); 
 //                    break;
                     case 'declareDial':
-                        this.statusBar.addActionButton(_('Bucket'), () => {this.clientStateArgs.actualValue = 'bucket'; this.onActualValueSelected(args.screech)});
-                        this.statusBar.addActionButton(_('Plunder'), () => {this.clientStateArgs.actualValue = 'plunder'; this.onActualValueSelected(args.screech)});
+                        this.statusBar.addActionButton(_('Bucket'), () => {this.onActualDialValueSelected(args.screech, 'bucket')});
+                        this.statusBar.addActionButton(_('Plunder'), () => {this.onActualDialValueSelected(args.screech, 'plunder')});
                         if (args.possibleActions.includes('patch'))
-                            this.statusBar.addActionButton(_('Patch'), () => {this.clientStateArgs.actualValue = 'patch'; this.onActualValueSelected(args.screech)});
+                            this.statusBar.addActionButton(_('Patch'), () => {this.onActualDialValueSelected(args.screech, 'patch')});
                         if (args.possibleActions.includes('fire'))
-                            this.statusBar.addActionButton(_('Fire'), () => {this.clientStateArgs.actualValue = 'fire'; this.onActualValueSelected(args.screech)});
+                            this.statusBar.addActionButton(_('Fire'), () => {this.onActualDialValueSelected(args.screech, 'fire')});
                         break;
 
                     case 'client_selectDialLocation':
@@ -930,25 +955,41 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
         
             if (!this.myChests.isEmpty())
             {
-                let playableChests = {
-                    'ExtraCannon': _('Play Chest: Extra Single Cannon'),
-                    'Upgrade': _('Play Chest: Upgrade Cannon'),
-                    '1Reroll': _('Play Chest: One Blank Cannon Die Reroll'),
-                    '2Rerolls': _('Play Chest: Two Blank Cannon Die Rerolls')
-                };
-                let chests = this.myChests.getCards();
-                chests.forEach((chest) => {
-                    if (playableChests[chest.value] != undefined)
-                    {
-                        if (chest.value === 'ExtraCannon')
-                            this.statusBar.addActionButton(playableChests[chest.value], () => this.bga.actions.performAction('actPlayChest', {'chestId':chest.id}, {checkAction: false, checkPossibleAction: false}));
-                        else if (chest.value === 'Upgrade')
-                            this.statusBar.addActionButton(playableChests[chest.value], () => 
-                                this.setClientState('client_upgradeCannon', {descriptionmyturn: _("${you} must select your \'Public\' Dial Action")}));
-                        else if (args?.possibleActions?.includes('ShootYeTreasure'))
-                            
-                    }
+                switch (stateName)
+                {
+                    case 'client_upgradeCannon':
+                        this.statusBar.addActionButton(_('Upgrade Cannon'), () => {
+                            let selectedCards = this.bustedCannons.getSelection().concat(this.operationalCannons.getSelection()).map((card) => card.id);
+                            console.log('Selected Cards....', selectedCards);
+                            this.bga.actions.performAction('actPlayChest', {'chestId': this.clientStateArgs.chestId, 'cardIds': selectedCards}, {checkAction: false, checkPossibleAction: false});
+                        }, 
+                        {color: 'primary', disabled: this.bustedCannons.getSelection().length + this.operationalCannons.getSelection().length != 1});
+                        break;
+
+                    default:
+                        let playableChests = {
+                            'ExtraCannon': _('Play Chest: Extra Single Cannon'),
+                            'Upgrade': _('Play Chest: Upgrade Cannon'),
+                            '1Reroll': _('Play Chest: One Blank Cannon Die Reroll'),
+                            '2Rerolls': _('Play Chest: Two Blank Cannon Die Rerolls')
+                        };
+                        let chests = this.myChests.getCards();
+                        chests.forEach((chest) => {
+                            if (playableChests[chest.value] != undefined)
+                            {
+                                if (chest.value === 'ExtraCannon')
+                                    this.statusBar.addActionButton(playableChests[chest.value], () => this.bga.actions.performAction('actPlayChest', {'chestId':chest.id}, {checkAction: false, checkPossibleAction: false}));
+                                else if (chest.value === 'Upgrade')
+                                    this.statusBar.addActionButton(playableChests[chest.value], () => {
+                                        this.clientStateArgs.chestId = chest.id;
+                                        this.setClientState('client_upgradeCannon', {descriptionmyturn: _("${you} must choose a cannon to upgrade")});
+                                    });
+        //                        else if (args?.possibleActions?.includes('ShootYeTreasure'))
+        //                            null;
+                            }
+                        });
                 }
+            }
         },      
 
         ///////////////////////////////////////////////////
@@ -1125,18 +1166,17 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 //              this.bga.actions.performAction('actTemptingTune', {});
         },
 
-        onActualValueSelected: function(screech)
+        onActualDialValueSelected: function(screech, actualValue)
         {
             if (screech != undefined && screech)
             {
-                 this.bga.actions.performAction("actDeclareDial", {value: this.clientStateArgs.actualValue, location: this.clientStateArgs.actualValue});
+                 this.bga.actions.performAction("actDeclareDial", {value: actualValue, location: actualValue});
             }
             else
             {
                 var playerId = this.bga.players.getActivePlayerId();
-                var actualValue = this.clientStateArgs.actualValue;
                 dojo.attr(`dial_${playerId}`, 'data-value', actualValue);
-
+                this.clientStateArgs.actualValue = actualValue;
                 this.setClientState('client_selectDialLocation', {
                     descriptionmyturn: _("${you} must select your \'Public\' Dial Action"),
                 });

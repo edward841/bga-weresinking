@@ -1227,7 +1227,7 @@ class Game extends \Table
     }
 
     #[CheckAction(false)]
-    public function actPlayChest(int $chestId)
+    public function actPlayChest(int $chestId, #[IntArrayParam(min: 1, max: 2)] array $cardIds = null)
     {
         // Check that it is possible to play this chest
         $playerId = $this->getCurrentPlayerId();
@@ -1257,17 +1257,24 @@ class Game extends \Table
                 break;
 
             case 'Upgrade':
-                $cannonId = 9; // TODO this is placeholder for actual input...
+                if ($cardIds == null || count($cardIds) != 1)
+                    throw new UserException("Must choose one cannon to upgrade");
+                $cannonId = $cardIds[0];
                 $cannon = $this->getObjectFromDB("SELECT `card_id` id, `card_type` type, `card_location` location, `card_location_arg` FROM `cannon` WHERE `card_id`='$cannonId'");
-                if ($cannon['type'] === '3')
+                if ($cannon == null)
+                    throw new UserException("No such cannon to upgrade");
+                else if ($cannon['location'] === 'deck')
+                    throw new UserException("Must choose a cannon in the Breaches Column or Cannon Column");
+                else if ($cannon['type'] === '3')
                     throw new UserException(clienttranslate("Cannot upgrade a Triple-Shot Cannon"));
 
-                $newType = intval($cannon['type']) + 1;
-                $newCannonId = $this->getUniqueValueFromDB("SELECT `card_id` FROM `cannon` WHERE `card_location`='deck' AND `card_type`='$newType'");
-
+                // Get the id of an available cannon of one higher strength
                 // Check for the unlikely edge case where there is no such cannon card available (they could have 3 doubles and a single, impossible to get a fourth double)
-                if ($newCannonId == null)
+                $newType = intval($cannon['type']) + 1;
+                $possibleCannons = $this->getCollectionFromDB("SELECT `card_id` FROM `cannon` WHERE `card_location`='deck' AND `card_type`='$newType'");
+                if (count($possibleCannons) == 0)
                     throw new UserException(clienttranslate("No more {$this->tokens['cannons'][$newType]} available"));
+                $newCannonId = array_keys($possibleCannons)[0];
 
                 $this->cannons->moveCard($cannonId, 'deck');
                 $this->cannons->moveCard($newCannonId, $cannon['location'], $cannon['card_location_arg']);
