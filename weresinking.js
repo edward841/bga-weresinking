@@ -734,6 +734,17 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     this.updatePageTitle()
                 };
             }
+            else if (stateName === 'client_rerollCannon')
+            {
+                this.operationalCannons.setSelectionMode('multiple', args.args.possibleToFireCannons);
+                this.operationalCannons.onSelectionChange = (selection, lastChange) => {
+                    if (selection.length == this.clientStateArgs.counter)
+                        this.operationalCannons.setSelectableCards(selection);
+                    else
+                        this.operationalCannons.setSelectableCards(args.args.possibleToFireCannons);
+                    this.updatePageTitle();
+                };
+            }
 
             if (this.isCurrentPlayerActive())
             {
@@ -827,6 +838,11 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 case 'client_upgradeCannon':
                     this.operationalCannons.setSelectionMode('none');
                     this.bustedCannons.setSelectionMode('none');
+                    break;
+
+                case 'client_rerollCannon':
+                    this.operationalCannons.unselectAll();
+                    this.operationalCannons.setSelectionMode('none');
                     break;
             }               
         }, 
@@ -973,6 +989,17 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                         }, {color: 'secondary'});
                         break;
 
+                    case 'client_rerollCannon':
+                        this.statusBar.addActionButton(_('Reroll Cannon(s)'), () => {
+                            this.bga.actions.performAction('actPlayChest', {'chestId': this.clientStateArgs.chestId, 'cardIds': this.operationalCannons.getSelection().map((card) => card.id)}, {checkAction: false, checkPossibleAction: false}, {color: 'primary', disabled: this.operationalCannons.getSelection().length > 0 && this.operationalCannons.getSelection().length <= this.clientStateArgs.counter});
+                        },
+                        {color: 'primary', disabled: this.operationalCannons.getSelection().length == 0});
+                        this.statusBar.addActionButton(_('Cancel'), () => {
+                            this.clientStateArgs = {};
+                            this.bga.states.restoreServerGameState();
+                        }, {color: 'secondary'});
+                        break;
+
                     default:
                         let playableChests = {
                             'ExtraCannon': _('Play Chest: Extra Single Cannon'),
@@ -993,8 +1020,12 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                                         this.clientStateArgs.chestId = chest.id;
                                         this.setClientState('client_upgradeCannon', {descriptionmyturn: _("${you} must choose a cannon to upgrade")});
                                     });
-        //                        else if (args?.possibleActions?.includes('ShootYeTreasure'))
-        //                            null;
+                                else if ((chest.value === '1Reroll' || chest.value === '2Rerolls') & args?.possibleActions?.includes('ShootYeTreasure'))
+                                    this.statusBar.addActionButton(playableChests[chest.value], () => {
+                                        this.clientStateArgs.chestId = chest.id;
+                                        this.clientStateArgs.counter = Number(chest.value.charAt(0)); this.setClientState('client_rerollCannon', {descriptionmyturn: _("${you} must choose cannon(s) to reroll")});
+                                        this.setClientState('client_rerollCannon', {descriptionmyturn: _("${you} must choose cannon(s) to reroll")});
+                                    }, {color: 'primary'});
                             }
                         });
                 }
@@ -1839,16 +1870,18 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     }
                     this.bga.states.restoreServerGameState();
                     break;
-
+                
                 case '1Reroll':
-                    break;
-                    
-                case '2Reroll':
+                case '2Rerolls':
+                    this.bga.states.restoreServerGameState();
                     break;
             }
             
             if (notif.player_id == this.bga.players.getCurrentPlayerId()) 
+            {
                 this.myChests.removeCard(notif.chest, {fadeOut: true});
+                this.clientStateArgs = {};
+            }
             this.updatePageTitle();
         },
 

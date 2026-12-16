@@ -1145,8 +1145,7 @@ class Game extends \Table
         // If it was a miss, mark that the cannon was activated (if successful, it was marked as activated by fireCannons)
         $this->discard($cardId);
         $this->notifyForCardsDiscarded(array($this->water->getCard($cardId)), intval($this->getActivePlayerId()), 'discard', false);
-        if (!$this->fireCannons(array($cannonId)))
-            $this->addToLIST($cannonId);
+        $this->fireCannons(array($cannonId), true);
 
         // Stats work
         $playerId = (int) $this->gamestate->getActivePlayerList()[0];
@@ -1292,9 +1291,30 @@ class Game extends \Table
                 break;
 
             case '1Reroll':
-                break;
-
             case '2Rerolls':
+                if ($this->gamestate->getCurrentMainState()['name'] !== 'resolveFire')
+                    throw new UserException('Must be in Resolve Fire state');
+                else if (!in_array('ShootYeTreasure', $this->argResolveFire()['possibleActions'], true))
+                    throw new UserException('Must be able to reroll a cannon miss');
+                else if ($cardIds == null || count($cardIds) == 0)
+                    throw new UserException('Must select a cannon to reroll');
+                else if (count($cardIds) > (int) $chest['value'][0])
+                    throw new UserException('Too many cannons selected');
+                $operableCannons = array_keys($this->getNonEmptyCollectionFromDB("SELECT `card_id` FROM `cannon` WHERE `card_location`='cannonsColumn'"));
+                if (count(array_diff($cardIds, $operableCannons)) > 0)
+                    throw new UserException('Must choose cannons in the cannons column');
+                else if (count(array_diff($cardIds, $this->globals->get('LIST'))) != count($cardIds))
+                    throw new UserException('Cannot reroll a cannon that has already been rerolled');
+
+                $this->notify->all('actPlayChest', clienttranslate('${player_name} played a chest to reroll cannon(s)'), array(
+                    'player_id' => $playerId,
+                    'player_name' => $this->getPlayerNameById((int) $playerId),
+                    'chest' => $chest,
+                ));
+                $this->fireCannons($cardIds, true);
+
+                // Must re-enter the resolveFire state to resend updated args (now the active player cant select a rerolled die, maybe they cant even reroll a die anymore)
+                $this->gamestate->nextState('again');
                 break;
 
             default:
@@ -1470,7 +1490,7 @@ class Game extends \Table
         $flag = $this->globals->get('FLAG');
         $activePlayer = $this->getActivePlayerId();
         
-        $operableCannons = $this->getNonEmptyCollectionFromDB("SELECT dice.die_id id, cannon.card_type, cannon.card_type_arg FROM `dice` INNER JOIN `cannon` ON dice.die_id = cannon.card_id WHERE cannon.card_location = 'cannonsColumn'");
+        $operableCannons = $this->getNonEmptyCollectionFromDB("SELECT `card_id` id, `card_type`, `card_type_arg` FROM `cannon` WHERE `card_location`='cannonsColumn'");
         $args['operableCannons'] = array_keys($operableCannons);
 
         // First action of fire action: Fire all cannons!
@@ -1482,14 +1502,27 @@ class Game extends \Table
         }
 
         $treasure = array_keys($this->getCollectionFromDB("SELECT `card_id` FROM `water` WHERE `card_location`='hand' AND `card_location_arg`='$activePlayer' AND `card_type` != 'clearWater'"));
+        // All the cannons that have successfully hit or already been rerolled
         $alreadyActivated = (array) $this->globals->get('LIST');
         
         // nbr indicates how many more times the player can shoot their treasure
         // This is either the number of treasure cards they have or the number of active cannons they haven't re-rolled yet, whichever is less
-        $nbr = min(count($treasure), count($args['operableCannons']) - count($alreadyActivated));
+        $canBeRerolledNbr = count($args['operableCannons']) - count($alreadyActivated);
+        $nbr = min(count($treasure), $canBeRerolledNbr);
+
+        // Of course chests make it more complicated... if anyone has a chest and a cannon missed we allow ShootYeTreasure to give an opportunity for playing the reroll cannon chests
+        $someoneHasAChest = false;
+        foreach (array_values($this->getObjectListFromDB("SELECT `chest_id`, `location` FROM `chests`", true)) as $chestLocation)
+        {
+            if (intval($chestLocation) > 0)
+            {
+                $someoneHasAChest = true;
+                break;
+            }
+        }
 
         // If nbr > 0, then the player must be given a chance to Shoot Ye Treasure
-        if ($nbr > 0)
+        if ($nbr > 0 || ($someoneHasAChest && $canBeRerolledNbr > 0))
         {
             $notYetActivated = [];
             foreach (array_diff(array_keys($operableCannons), $alreadyActivated) as $id)
@@ -2117,14 +2150,6 @@ class Game extends \Table
         $this->water->pickCardsForLocation($nbr, 'deck', 'hand', $this->getActivePlayerId());
     }
 
-    public function testFire()
-    {
-        //$operableCannons = $this->getNonEmptyCollectionFromDB("SELECT dice.die_id FROM `cannon` INNER JOIN `dice` ON cannon.card_id = dice.die_id WHERE cannon.card_location = 'cannonsColumn'");
-        
-        $operableCannons = $this->argResolveFire()['operableCannons'];
-        $this->fireCannons($operableCannons);
-    }
-
     public function testUpdate()
     {
         $this->notify->all('testUpdate', '', array(
@@ -2344,7 +2369,7 @@ class Game extends \Table
         return array_keys($hand)[\bga_rand(0, count($hand) - 1)];
     }
 
-    public function fireCannons(array $cannonIds) : bool 
+    public function fireCannons(array $cannonIds, bool $reroll = false) : bool
     {
         // Roll each given cannon and update the database with the new values
         if ($cannonIds == null)
@@ -2358,7 +2383,7 @@ class Game extends \Table
                 $updateString .= "WHEN $id THEN " . \bga_rand(1,6) . ' ';
             $this->DbQuery("UPDATE `dice` SET `value` = CASE `die_id` $updateString END WHERE `die_id` IN ('". implode("','", $cannonIds)."')");
         }
-    
+   
         // Deal a damage to the enemy for each successful hit!
         $rolls = $this->getNonEmptyCollectionFromDB("SELECT `die_id`, `type`, `value` FROM `dice` WHERE `die_id` in ('" . implode("','", $cannonIds) . "')"); 
         $successes = 0;
@@ -2369,7 +2394,8 @@ class Game extends \Table
             $cannon = ['single', 'double', 'triple'][((int) $details['type']) - 1];
             $this->bga->tableStats->inc("{$cannon}_cannon_rolls", 1);
             $this->bga->tableStats->inc("total_cannon_rolls", 1);
-
+            $success = false;
+   
             // A single shot cannon succeeds when the value is 1, 
             // A double shot cannon succeeds when the value is a 1 or 2, 
             // A triple shot cannon succeeds when the value is a 1, 2, or 3,
@@ -2382,13 +2408,18 @@ class Game extends \Table
                 else
                 {
                     $successes++;
+                    $success = true;
                     $dieChanged = $this->damageEnemy();
                     if ($dieChanged != null)
                         $diceChanged[] = $dieChanged;
-                    $this->addToLIST($id);
                 }
             }
+
+            // Add to LIST if it is a success or reroll
+            if ($success || $reroll)
+                $this->addToLIST($id);
         }
+
         $this->notify->all('firedCannons', clienttranslate('Fired ${totalNbr} cannons, ${hitNbr} enemy hits'), array(
             'totalNbr' => count($cannonIds),
             'rolls' => $rolls,
