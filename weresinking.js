@@ -868,6 +868,10 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                             this.statusBar.addActionButton(_('Patch'), () => this.bga.actions.performAction("actDeclareDial", {value: this.clientStateArgs.actualValue, location: 'patch'}));
                         if (args.possibleActions.includes('fire'))
                             this.statusBar.addActionButton(_('Fire'), () => this.bga.actions.performAction("actDeclareDial", {value: this.clientStateArgs.actualValue, location: 'fire'}));
+                        this.statusBar.addActionButton(_('Cancel'), () => {
+                            this.clientStateArgs = {};
+                            this.bga.states.restoreServerGameState();
+                        }, {color: 'secondary'});
                         break;
 
                     case 'resolveBucket': 
@@ -960,10 +964,13 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     case 'client_upgradeCannon':
                         this.statusBar.addActionButton(_('Upgrade Cannon'), () => {
                             let selectedCards = this.bustedCannons.getSelection().concat(this.operationalCannons.getSelection()).map((card) => card.id);
-                            console.log('Selected Cards....', selectedCards);
                             this.bga.actions.performAction('actPlayChest', {'chestId': this.clientStateArgs.chestId, 'cardIds': selectedCards}, {checkAction: false, checkPossibleAction: false});
                         }, 
                         {color: 'primary', disabled: this.bustedCannons.getSelection().length + this.operationalCannons.getSelection().length != 1});
+                        this.statusBar.addActionButton(_('Cancel'), () => {
+                            this.clientStateArgs = {};
+                            this.bga.states.restoreServerGameState();
+                        }, {color: 'secondary'});
                         break;
 
                     default:
@@ -973,10 +980,12 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                             '1Reroll': _('Play Chest: One Blank Cannon Die Reroll'),
                             '2Rerolls': _('Play Chest: Two Blank Cannon Die Rerolls')
                         };
+                        let chestMap = {'ExtraCannon': true, 'Upgrade': true, '1Reroll': true, '2Rerolls': true};
                         let chests = this.myChests.getCards();
                         chests.forEach((chest) => {
-                            if (playableChests[chest.value] != undefined)
+                            if (playableChests[chest.value] != undefined && chestMap[chest.value])
                             {
+                                chestMap[chest.value] = false;
                                 if (chest.value === 'ExtraCannon')
                                     this.statusBar.addActionButton(playableChests[chest.value], () => this.bga.actions.performAction('actPlayChest', {'chestId':chest.id}, {checkAction: false, checkPossibleAction: false}));
                                 else if (chest.value === 'Upgrade')
@@ -1813,6 +1822,22 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     break;
                     
                 case 'Upgrade':
+                    let cannonStock = notif.oldCannon.location === 'cannonsColumn' ? this.operationalCannons : this.bustedCannons;
+                    cannonStock.removeCard(notif.oldCannon);
+                    cannonStock.addCard(notif.newCannon, {index: notif.oldCannon.card_location_arg});
+                    
+                    let dieStock = notif.oldCannon.location === 'cannonsColumn' ? this.operationalDice : this.bustedDice;
+                    let dice = dieStock.getDice();
+                    for (var i = 0; i < dice.length; i++)
+                    {
+                        if (dice[i].id === notif.oldCannon.id)
+                        {
+                            dieStock.removeDie(dice[i]);
+                            dieStock.addDie(notif.newDie);
+                            break;
+                        }
+                    }
+                    this.bga.states.restoreServerGameState();
                     break;
 
                 case '1Reroll':
