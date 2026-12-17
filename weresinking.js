@@ -143,6 +143,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 <div id="myHandWrapper" class="whiteblock">
                     <b id="myHandLabel">${_('My hand')}</b>
                     <div id="myHand"></div>
+                    <div id="otherChestsDiv_${gamedatas.currentPlayer}" class="revealedChests"></div>
                 </div>
             <div id="otherHands"></div>
             <div id="myCharacterWrapper" class="whiteblock">
@@ -273,11 +274,11 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 this.chestSizeCounters[playerId].setValue(Number(gamedatas.players[playerId].chestSize));
             }
 
-            if (gamedatas.endScores != null)
-            {
+//            if (gamedatas.endScores != null)
+//            {
 //              for (let playerId in gamedatas.endScores)
 //                  this.bga.playerPanels.getScoreCounter(playerId).setValue(Number(gamedatas.endScores[playerId].pointCount));
-            }
+//            }
             if (gamedatas.otherHands != null)
                 this.displayGameState(this.gamedatas.otherHands, this.gamedatas.allChests, this.gamedatas.globals.ENEMY_HP >= 0);
 
@@ -1147,28 +1148,44 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 
         displayGameState: function(hands, chests, enemyDefeated)
         {
+            console.log(chests);
             // Display Other Players' Hands
-            currentPlayer = this.bga.players.getCurrentPlayerId();
-            console.log(currentPlayer);
+            currentPlayer = this.bga.players.getCurrentPlayerId() + '';
+            const chestStocks = new Map();
+
+            chestStocks.set(currentPlayer, new BgaCards.LineStock(this.chestManager, document.getElementById('otherChestsDiv_'+currentPlayer), {}));
             for (let playerId in hands)
             {
                 if (playerId == currentPlayer)
                     continue;
+
                 const otherHandWrapper = dojo.create('div', {'id': 'otherHand_'+playerId, 'class': 'whiteblock'}, 'otherHands');
                 otherHandWrapper.innerHTML = `  
                         <b>${_(this.bga.players.getFormattedPlayerName(playerId)+"'s Hand")}</b>
-                        <div id="otherHandDiv_${playerId}"></div>`;
+                        <div id="otherHandDiv_${playerId}"></div>
+                        <div id="otherChestsDiv_${playerId}" class="revealedChests"></div>
+                    `;
                 const otherHand = new BgaCards.LineStock(this.waterManager, document.getElementById('otherHandDiv_'+playerId), {});
                 this.populateStock(otherHand, hands[playerId]);
+                chestStocks.set(playerId, new BgaCards.LineStock(this.chestManager, document.getElementById('otherChestsDiv_'+playerId), {}));
             }
-
-            for (let playerId in chests)
+    
+            // Reveal all of my chests
+            console.log(chestStocks);
+            chestStocks.get(currentPlayer).addCards(this.myChests.getCards(), {fromStock: this.myChests});
+            
+            // Reveal the other chests
+            for (const chest of chests)
             {
-                if (playerId == currentPlayer)
+                const location = chest.location;
+                delete chest.location;
+
+                if (location == currentPlayer)
                     continue;
-//                const otherChestsWrapper = dojo.create('div', {'id': 'otherChests_'+playerId, 'class': 'whiteblock'}, 'otherChests');
-//                otherChestsWrapper.innerHTML = `
-//                `;
+                else if (Number(location) > 0)
+                    chestStocks.get(location).addCard(chest);
+                else if (location == '0')
+                    this.chests.setCardVisible(chest);
             }
 
             // Display Game End Condition
@@ -1861,6 +1878,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     break;
                     
                 case 'Upgrade':
+                    // TODO Fix this bug where upgrading a cannon in the Cannons Column changes the order
                     let cannonStock = notif.oldCannon.location === 'cannonsColumn' ? this.operationalCannons : this.bustedCannons;
                     cannonStock.removeCard(notif.oldCannon);
                     cannonStock.addCard(notif.newCannon, {index: notif.oldCannon.card_location_arg});

@@ -772,6 +772,10 @@
     background-position-y: 33.666px;
 }
 
+.revealedChests {
+    margin-top: 10px;
+}
+
 /* Player panel! Spacing and styling. All of the necessary icons. */
 /* Character Icons! */
 .iconsWrapper {
