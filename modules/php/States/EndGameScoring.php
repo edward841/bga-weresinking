@@ -52,8 +52,11 @@ class EndGameScoring extends GameState
 
 		$hands = array();
 		foreach (array_keys($endScores) as $id)
-			$hands[$id] = $this->game->water->getPlayerHand($id);	
-		$this->game->notify->all('endScores', '', ['endScores' => $endScores, 'hands' => $hands, 'enemyDefeated' => $enemyDefeated]);
+            $hands[$id] = $this->game->water->getPlayerHand($id);
+        $allChests = $this->getObjectListFromDB("SELECT `chest_id` id, `location`, `value` FROM `chests`");
+
+        // Notify Frontend with needed info
+		$this->game->notify->all('endScores', '', ['endScores' => $endScores, 'hands' => $hands, 'allChests' => $allChests, 'enemyDefeated' => $enemyDefeated]);
 
 		// Stats work
 		foreach ($endScores as $id => $details)

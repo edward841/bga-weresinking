@@ -1789,8 +1789,13 @@ class Game extends \Table
 
         $result['chests'] = array();
         $result['myChests'] = array();
-        foreach ($this->getCollectionFromDB("SELECT `chest_id`, `location`, `value` FROM `chests`") as $id => $details)
+        $allChests = array();
+
+        foreach ($this->getCollectionFromDB("SELECT `chest_id` id, `location`, `value` FROM `chests`") as $id => $details)
         {
+            // Setup the allChests for end game displaying
+            $allChests[] = $details;
+
             // Location 0 = chests in breaches column
             if ($details['location'] == 0)
                 $result['chests'][] = ['id' => $id, 'value' => 'Backside'];
@@ -1805,10 +1810,13 @@ class Game extends \Table
         // Straight from the docs on how to handle end game scoring (https://en.doc.boardgamearena.com/BgaScoreSheet)
         $result['endScores'] = null;
         $result['otherHands'] = null;
+        $result['allChests'] = null;
         if (intval($this->gamestate->state_id()) >= STATE_END_GAME)
         {
             $result['endScores'] = $this->getEndScores();
             $result['otherHands'] = array();
+            $result['allChests'] = $allChests;
+            
             foreach (array_keys($result['players']) as $id)
             {
                 if ($id !== $currentPlayerId)
@@ -2167,6 +2175,27 @@ class Game extends \Table
         
         foreach (array_keys($this->loadPlayersBasicInfos()) as $id)
             $this->water->pickCardsForLocation(\bga_rand(2,10), 'deck', 'hand', $id);
+    }
+    
+    #[Debug(reload: true)]
+    public function debug_randomizeChests()
+    {
+        // List all locations to go to
+        $locations = array_keys($this->loadPlayersBasicInfos());
+        $locations[] = '-10';
+        $locations[] = '0';
+
+        // Randomly select 6 values from locations
+        $values = [];
+        for ($i = 0; $i < 6; $i++)
+            $values[] = $locations[\bga_rand(0, count($locations) - 1)];
+        $ids = array_keys($this->getCollectionFromDB("SELECT `chest_id` FROM `chests`"));
+
+        // Build up the UPDATE query
+        $sqlString = '';
+        for ($i = 0; $i < 6; $i++)
+            $sqlString .= "WHEN {$ids[$i]} THEN {$values[$i]} ";
+        $this->DbQuery("UPDATE `chests` SET `location` = CASE `chest_id` $sqlString END");
     }
 
     #[Debug(reload: true)]
@@ -2624,6 +2653,14 @@ class Game extends \Table
                     $endScores[$id]['handCount'] -= $counts['clearWater'];
             }
         }
+
+        // Account for points from chests
+        foreach ($this->getObjectListFromDB("SELECT `chest_id`, `location`, `value` FROM `chests`") as $chest)
+        {
+            if (intval($chest['location']) > 0 && substr($chest['value'], 1) === 'pts')
+                $endScores[$chest['location']]['pointCount'] += intval(substr($chest['value'], 0, 1));
+        }
+
         return $endScores;
     }   
 

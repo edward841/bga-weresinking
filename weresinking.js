@@ -279,7 +279,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 //                  this.bga.playerPanels.getScoreCounter(playerId).setValue(Number(gamedatas.endScores[playerId].pointCount));
             }
             if (gamedatas.otherHands != null)
-                this.displayGameState(this.gamedatas.otherHands, this.gamedatas.globals.ENEMY_HP >= 0);
+                this.displayGameState(this.gamedatas.otherHands, this.gamedatas.allChests, this.gamedatas.globals.ENEMY_HP >= 0);
 
             // Score sheet
 //          this.scoreSheet = new BgaScoreSheet.ScoreSheet(
@@ -1145,22 +1145,30 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             this.bga.gameArea.removeLastTurnBanner();
         },
 
-        displayGameState: function(hands, enemyDefeated)
+        displayGameState: function(hands, chests, enemyDefeated)
         {
             // Display Other Players' Hands
             currentPlayer = this.bga.players.getCurrentPlayerId();
             console.log(currentPlayer);
             for (let playerId in hands)
             {
-                console.log(playerId === currentPlayer);
                 if (playerId == currentPlayer)
                     continue;
                 const otherHandWrapper = dojo.create('div', {'id': 'otherHand_'+playerId, 'class': 'whiteblock'}, 'otherHands');
                 otherHandWrapper.innerHTML = `  
                         <b>${_(this.bga.players.getFormattedPlayerName(playerId)+"'s Hand")}</b>
-                        <div id="otherHandDiv_${playerId}"></div>`
+                        <div id="otherHandDiv_${playerId}"></div>`;
                 const otherHand = new BgaCards.LineStock(this.waterManager, document.getElementById('otherHandDiv_'+playerId), {});
                 this.populateStock(otherHand, hands[playerId]);
+            }
+
+            for (let playerId in chests)
+            {
+                if (playerId == currentPlayer)
+                    continue;
+//                const otherChestsWrapper = dojo.create('div', {'id': 'otherChests_'+playerId, 'class': 'whiteblock'}, 'otherChests');
+//                otherChestsWrapper.innerHTML = `
+//                `;
             }
 
             // Display Game End Condition
@@ -1890,7 +1898,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             console.log('notif_endScores');
             console.log(notif);
 
-            this.displayGameState(notif.hands, notif.enemyDefeated);
+            this.displayGameState(notif.hands, notif.allChests, notif.enemyDefeated);
         },
         
         // Kraken ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
