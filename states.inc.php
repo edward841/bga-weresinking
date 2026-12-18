@@ -144,7 +144,7 @@ $machinestates = [
         'type' => 'activeplayer',
         'possibleactions' => ['actDeclareDial'],
         'args' => 'argDeclareDial',
-        'transitions' => ['next' => STATE_DECLARE_DIAL_HELPER],
+        'transitions' => ['next' => STATE_DECLARE_DIAL_HELPER, 'again' => STATE_DECLARE_DIAL],
     ), 
 
     STATE_REVEAL_DIAL => array(

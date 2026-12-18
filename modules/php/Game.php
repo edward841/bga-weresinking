@@ -1253,6 +1253,9 @@ class Game extends \Table
                     'cannon' => $cannon,
                     'die' => $die,
                 ));
+
+                // This resends the arg function data (potentially allowing a player to instantly select fire on their dial or fire the cannon)
+                $this->gamestate->nextState('again');
                 break;
 
             case 'Upgrade':

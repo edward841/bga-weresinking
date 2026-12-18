@@ -274,14 +274,20 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 this.chestSizeCounters[playerId].setValue(Number(gamedatas.players[playerId].chestSize));
             }
 
+            // Display chests in one of these two places because im getting a race condition between them
+            if (gamedatas.otherHands != null)
+                this.displayFinalState(this.gamedatas.otherHands, this.gamedatas.allChests, this.gamedatas.globals.ENEMY_HP >= 0);
+            else
+            {
+                this.chests.addCards(gamedatas.chests);
+                this.myChests.addCards(gamedatas.myChests);
+            }
+
 //            if (gamedatas.endScores != null)
 //            {
 //              for (let playerId in gamedatas.endScores)
 //                  this.bga.playerPanels.getScoreCounter(playerId).setValue(Number(gamedatas.endScores[playerId].pointCount));
 //            }
-            if (gamedatas.otherHands != null)
-                this.displayGameState(this.gamedatas.otherHands, this.gamedatas.allChests, this.gamedatas.globals.ENEMY_HP >= 0);
-
             // Score sheet
 //          this.scoreSheet = new BgaScoreSheet.ScoreSheet(
 //              document.getElementById(`my-score-sheet`), // an empty div on your template to place the score sheet on
@@ -460,20 +466,19 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 direction: 'column',
                 gap: '10px',
             });
+            
             this.chests.onCardCountChange = (cardCount) => {
                 if (cardCount == 0)
                     dojo.style('chests', 'display', `none`);
                 else
                     dojo.style('chests', 'display', `flex`);
             };
-            this.chests.addCards(gamedatas.chests);
 
             this.myChests = new BgaCards.LineStock(this.chestManager, document.getElementById('myChests'), {
                 center: true,
                 direction: 'column',
                 gap: '10px',
             });
-            this.myChests.addCards(gamedatas.myChests);
 
             // Set it up so you cannot select a cannon and breach at the same time
             this.resetBreachesSelection();
@@ -1146,7 +1151,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             this.bga.gameArea.removeLastTurnBanner();
         },
 
-        displayGameState: function(hands, chests, enemyDefeated)
+        displayFinalState: function(hands, chests, enemyDefeated)
         {
             console.log(chests);
             // Display Other Players' Hands
@@ -1169,9 +1174,8 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 this.populateStock(otherHand, hands[playerId]);
                 chestStocks.set(playerId, new BgaCards.LineStock(this.chestManager, document.getElementById('otherChestsDiv_'+playerId), {}));
             }
-    
+            
             // Reveal all of my chests
-            console.log(chestStocks);
             chestStocks.get(currentPlayer).addCards(this.myChests.getCards(), {fromStock: this.myChests});
             
             // Reveal the other chests
@@ -1878,10 +1882,27 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     break;
                     
                 case 'Upgrade':
-                    // TODO Fix this bug where upgrading a cannon in the Cannons Column changes the order
-                    let cannonStock = notif.oldCannon.location === 'cannonsColumn' ? this.operationalCannons : this.bustedCannons;
-                    cannonStock.removeCard(notif.oldCannon);
-                    cannonStock.addCard(notif.newCannon, {index: notif.oldCannon.card_location_arg});
+                    if (notif.oldCannon.location === 'cannonsColumn')
+                    {
+                        let cards = this.operationalCannons.getCards();
+                        var cardIndex = -1;
+                        for (var i = 0; i < cards.length; i++)
+                        {
+                            if (cards[i].id === notif.oldCannon.id)
+                            {
+                                cardIndex = i; 
+                                break;
+                            }
+                        }
+                        console.log('Card id found: ' + cardIndex);
+                        this.operationalCannons.removeCard(notif.oldCannon);
+                        this.operationalCannons.addCard(notif.newCannon, {index: cardIndex});
+                    }
+                    else
+                    {
+                        this.bustedCannons.removeCard(notif.oldCannon);
+                        this.bustedCannons.addCard(notif.newCannon);
+                    }
                     
                     let dieStock = notif.oldCannon.location === 'cannonsColumn' ? this.operationalDice : this.bustedDice;
                     let dice = dieStock.getDice();
@@ -1890,7 +1911,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                         if (dice[i].id === notif.oldCannon.id)
                         {
                             dieStock.removeDie(dice[i]);
-                            dieStock.addDie(notif.newDie);
+                            dieStock == this.bustedDice ? dieStock.addDie(notif.newDie) : dieStock.addDie(notif.newDie, {index: i});
                             break;
                         }
                     }
@@ -1902,12 +1923,14 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     this.bga.states.restoreServerGameState();
                     break;
             }
-            
+                
             if (notif.player_id == this.bga.players.getCurrentPlayerId()) 
             {
                 this.myChests.removeCard(notif.chest, {fadeOut: true});
                 this.clientStateArgs = {};
             }
+
+            this.chestSizeCounters[notif.player_id].incValue(-1);
             this.updatePageTitle();
         },
 
@@ -1916,7 +1939,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             console.log('notif_endScores');
             console.log(notif);
 
-            this.displayGameState(notif.hands, notif.allChests, notif.enemyDefeated);
+            this.displayFinalState(notif.hands, notif.allChests, notif.enemyDefeated);
         },
         
         // Kraken ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
