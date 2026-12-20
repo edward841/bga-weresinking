@@ -276,7 +276,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 
             // Display chests in one of these two places because im getting a race condition between them
             if (gamedatas.otherHands != null)
-                this.displayFinalState(this.gamedatas.otherHands, this.gamedatas.allChests, this.gamedatas.globals.ENEMY_HP >= 0);
+                this.displayFinalState(this.gamedatas.otherHands, this.gamedatas.allChests, this.gamedatas.globals.ENEMY_HP >= 0, true);
             else
             {
                 this.chests.addCards(gamedatas.chests);
@@ -1151,7 +1151,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             this.bga.gameArea.removeLastTurnBanner();
         },
 
-        displayFinalState: function(hands, chests, enemyDefeated)
+        displayFinalState: function(hands, chests, enemyDefeated, refreshed = false)
         {
             console.log(chests);
             // Display Other Players' Hands
@@ -1175,21 +1175,20 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 chestStocks.set(playerId, new BgaCards.LineStock(this.chestManager, document.getElementById('otherChestsDiv_'+playerId), {}));
             }
             
-            // Reveal all of my chests
-            chestStocks.get(currentPlayer).addCards(this.myChests.getCards(), {fromStock: this.myChests});
             
             // Reveal the other chests
+            let chestStockSettings = (refreshed) ? {} : {fromStock: this.myChests};
             for (const chest of chests)
             {
                 const location = chest.location;
                 delete chest.location;
 
                 if (location == currentPlayer)
-                    continue;
+                    chestStocks.get(location).addCard(chest, chestStockSettings);
                 else if (Number(location) > 0)
                     chestStocks.get(location).addCard(chest);
                 else if (location == '0')
-                    this.chests.setCardVisible(chest);
+                    (refreshed) ? this.chests.addCard(chest) : this.chests.setCardVisible(chest);
             }
 
             // Display Game End Condition
@@ -1894,9 +1893,13 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                                 break;
                             }
                         }
-                        console.log('Card id found: ' + cardIndex);
-                        this.operationalCannons.removeCard(notif.oldCannon);
-                        this.operationalCannons.addCard(notif.newCannon, {index: cardIndex});
+                        console.log('Card index found: ' + cardIndex);
+                        console.log(cards);
+                        cards[i] = notif.newCannon;
+                        this.operationalCannons.removeAll();
+                        this.operationalCannons.addCards(cards);
+//                      this.operationalCannons.removeCard(notif.oldCannon);
+//                      this.operationalCannons.addCard(notif.newCannon, {index: cardIndex});
                     }
                     else
                     {

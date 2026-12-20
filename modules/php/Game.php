@@ -1288,7 +1288,7 @@ class Game extends \Table
                     'player_name' => $this->getPlayerNameById((int) $playerId),
                     'chest' => $chest,
                     'oldCannon' => $cannon,
-                    'newCannon' => ['id' => $newCannonId.'', 'type' => $newType.'', 'location' => $cannon['location']],
+                    'newCannon' => $this->cannons->getCard($newCannonId),
                     'newDie' => $die,
                 ));
                 break;
