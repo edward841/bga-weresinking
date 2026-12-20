@@ -1236,7 +1236,6 @@ class Game extends \Table
         if ($chest['location'] !== $playerId)
             throw new UserException("You cannot play a chest you don't have");
 
-        $chest['id'] = $chestId;
         unset($chest['location']);
 
         switch ($chest['value'])
@@ -1328,6 +1327,37 @@ class Game extends \Table
         // We'll arbitrarily call -10 the used chests pile, it could be anything less than -3 but wanted a decent gap to avoid confusion
         $this->DbQuery("UPDATE `chests` SET `location`='-10' WHERE `chest_id`='$chestId'");
     }
+
+    #[CheckAction(false)]
+    public function actFlipChest(int $chestId)
+    {
+        // Check that it is possible to play this chest
+        $playerId = $this->getCurrentPlayerId();
+        if ($this->isSpectator())
+            throw new UserException("Spectators cannot perform this action");
+        $chest = $this->getNonEmptyObjectFromDB("SELECT `chest_id` id, `location`, `value`, `hidden` FROM `chests` WHERE `chest_id`='$chestId'");
+        if ($chest['location'] !== $playerId)
+            throw new UserException("You cannot play a chest you don't have");
+
+        $initialSide = $chest['hidden'];
+        $newSide = !$initialSide;
+        $chest['hidden'] = $newSide;
+        if ($newSide)
+            $chest['value'] = 'Backside';
+
+        $sqlValue = $newSide ? 1 : 0;
+        $this->DbQuery("UPDATE `chests` SET `hidden`='$sqlValue' WHERE `chest_id`='$chestId'");
+
+        $message = $newSide ? clienttranslate('${player_name} hid a revealed chest') :
+            clienttranslate('${player_name} revealed that they have a ${chest_value} Chest');
+        $this->notify->all('actFlipChest', $message, array(
+                    'player_id' => $playerId,
+                    'player_name' => $this->getPlayerNameById((int) $playerId),
+                    'chest' => $chest,
+                    'chest_value' => $chest['value'],
+        ));
+    }
+
 
     public function actPass()
     {
@@ -1790,21 +1820,32 @@ class Game extends \Table
         }
         $result['attackDice'] = $dice;
 
-        $result['chests'] = array();
+        $result['chests'] = [
+            'breachesColumn' => array(),
+            'revealed' => array(),
+        ];
         $result['myChests'] = array();
         $allChests = array();
 
-        foreach ($this->getCollectionFromDB("SELECT `chest_id` id, `location`, `value` FROM `chests`") as $id => $details)
+        foreach ($this->getCollectionFromDB("SELECT `chest_id` id, `location`, `value`, `hidden` FROM `chests`") as $id => $details)
         {
             // Setup the allChests for end game displaying
             $allChests[] = $details;
 
             // Location 0 = chests in breaches column
             if ($details['location'] == 0)
-                $result['chests'][] = ['id' => $id, 'value' => 'Backside'];
+                $result['chests']['breachesColumn'][] = ['id' => $id, 'value' => 'Backside'];
             // Location === $currentPlayerId are chests the player claimed
             else if ($details['location'] === $currentPlayerId . '')
                 $result['myChests'][] = ['id' => $id, 'value' => $details['value']];
+            // Location > 0 are player chests
+            else if (intval($details['location']) > 0)
+            {
+                if ($details['hidden'])
+                    $result['chests']['revealed'][] = ['id' => $id, 'value' => 'Backside', 'location' => $details['location']];
+                else
+                    $result['chests']['revealed'][] = ['id' => $id, 'value' => $details['value'], 'location' => $details['location']];
+            }
         }
 
         // Developer Help: (may want to delete or comment for final version)

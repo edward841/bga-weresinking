@@ -214,19 +214,6 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 dojo.create("div", {id: `dial_${dial['id']}`, class: "dial", 'data-value': dial['dial_value'], 'data-color': gamedatas.players[dial['id']].color}, parentElement);
             }
             
-            // Controls the amount of space for cards (the height of the gap between the board and the player hand)
-            this.correctGapUnderBoard();
-            
-            // Add character sheets for my crew
-            for (var player_id in gamedatas.players)
-            {
-                if (player_id === gamedatas.currentPlayer + '')
-                    continue;
-
-                var color = gamedatas.players[player_id].color;
-                dojo.create("div", {class: "sheet characterSheet backstorySide", 'data-color': color}, 'myCrew');
-            }
-
             // Player Panels!
             for (var playerId in gamedatas.players)
             {
@@ -274,12 +261,35 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 this.chestSizeCounters[playerId].setValue(Number(gamedatas.players[playerId].chestSize));
             }
 
+            // Add character sheets for my crew
+            this.otherPlayersChests = new Map();
+            for (var player_id in gamedatas.players)
+            {
+                if (player_id === gamedatas.currentPlayer + '')
+                    continue;
+
+                var color = gamedatas.players[player_id].color;
+                dojo.create("div", {class: "otherPlayersItems", id: 'otherPlayer_'+player_id}, 'myCrew');
+                dojo.create("div", {class: "sheet characterSheet backstorySide", 'data-color': color}, 'otherPlayer_'+player_id);
+                let otherChestsElement = dojo.create("div", {id: 'otherPlayerChests_'+player_id}, 'otherPlayer_'+player_id);
+                
+                let otherPlayerChestStock = new BgaCards.LineStock(this.chestManager, otherChestsElement, {direction: 'column'});
+                for (var i = 0; i < gamedatas.chests.revealed.length; i++)
+                {
+                    let chest = gamedatas.chests.revealed[i];
+                    if (chest.location === player_id + '')
+                        otherPlayerChestStock.addCard(chest);
+                }
+
+                this.otherPlayersChests.set(player_id, otherPlayerChestStock);
+            }
+
             // Display chests in one of these two places because im getting a race condition between them
             if (gamedatas.otherHands != null)
                 this.displayFinalState(this.gamedatas.otherHands, this.gamedatas.allChests, this.gamedatas.globals.ENEMY_HP >= 0, true);
             else
             {
-                this.chests.addCards(gamedatas.chests);
+                this.chests.addCards(gamedatas.chests.breachesColumn);
                 this.myChests.addCards(gamedatas.myChests);
             }
 
@@ -319,6 +329,9 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 ////                    },
 //              });
 
+            // Controls the amount of space for cards (the height of the gap between the board and the player hand)
+            this.correctGapUnderBoard();
+            
             console.log( "Ending game setup" );
         },
         
@@ -479,6 +492,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 direction: 'column',
                 gap: '10px',
             });
+            this.myChests.onCardClick = (chest) => this.bga.actions.performAction('actFlipChest', {'chestId': chest.id}, {checkAction: false, checkPossibleAction: false});
 
             // Set it up so you cannot select a cannon and breach at the same time
             this.resetBreachesSelection();
@@ -1090,6 +1104,8 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 breaches += this.calculateStockHeight(this.breaches.getCardCount(), this.bigCardGap); 
             if (this.bustedCannons.getCardCount() > 0 && this.breaches.getCardCount() > 0)
                 breaches += 20; // Account for the gap between busted cannons and breaches?
+            if (this.chests.getCardCount() > 0)
+                breaches += 15 + this.chests.getCardCount() * 40;
             
             if (this.operationalCannons.getCardCount() > 0)
             {
@@ -1694,7 +1710,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 
                 case 'chest':
                     this.chests.unselectAll();
-                    this.chests.removeCard(notif.chest, {slideTo: this.getPlayerPanelElement(notif.player_id)});
+                    this.otherPlayersChests.get(notif.player_id).addCard(notif.chest, {fromStock: this.chests});
                     console.log('chestSizeCounters...', this.chestSizeCounters);
                     this.chestSizeCounters[notif.player_id].incValue(1);
                     break;
@@ -1935,6 +1951,33 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 
             this.chestSizeCounters[notif.player_id].incValue(-1);
             this.updatePageTitle();
+        },
+
+        notif_actFlipChest: function(notif)
+        {
+            console.log('notif_actFlipChest');
+            console.log(notif);
+
+            if (notif.player_id !== this.bga.players.getCurrentPlayerId()+'')
+            {
+                let otherPlayerChestStock = this.otherPlayersChests.get(notif.player_id);
+                let otherPlayerChests = otherPlayerChestStock.getCards();
+
+                for (var i = 0; i < otherPlayerChests.length; i++)
+                {
+                    let chest = otherPlayerChests[i];
+                    if (chest.id+'' === notif.chest.id)
+                    {
+                        otherPlayerChestStock.removeCard(chest);
+
+                        delete notif.chest.location;
+                        delete notif.chest.hidden;
+                        otherPlayerChestStock.addCard(notif.chest);
+                        break;
+                    }
+                }
+
+            }
         },
 
         notif_endScores: function(notif)

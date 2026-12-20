@@ -105,6 +105,15 @@
 
 #myCrew {
     flex-wrap: wrap;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.otherPlayersItems {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
 }
 
 /* Critical divs positioning/styling:
