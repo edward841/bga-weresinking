@@ -492,7 +492,19 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 direction: 'column',
                 gap: '10px',
             });
-            this.myChests.onCardClick = (chest) => this.bga.actions.performAction('actFlipChest', {'chestId': chest.id}, {checkAction: false, checkPossibleAction: false});
+            this.myChests.onCardClick = (chest) => {
+                if (this.clientStateArgs?.chest?.id == chest.id)
+                {
+                    this.bga.states.restoreServerGameState();
+                    delete this.clientStateArgs.chest;
+                }
+                else
+                {
+                    this.clientStateArgs.chest = chest;
+                    this.setClientState('client_chestSelected');
+                }
+            };
+
 
             // Set it up so you cannot select a cannon and breach at the same time
             this.resetBreachesSelection();
@@ -734,40 +746,8 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                         }
                         break;
                 }
-            }
-            
-            // Totally seperate clause because could be triggered whether the player is active player or not
-            if (stateName ===  'client_upgradeCannon')
-            {
-                // Make selecting a card in one stock deselect everything in the other
-                this.bustedCannons.setSelectionMode('single');
-                this.bustedCannons.onSelectionChange = (selection, lastChange) => {
-                    if (selection.length > 0)
-                        this.operationalCannons.unselectAll();
-                    this.updatePageTitle()
-                };
 
-                this.operationalCannons.setSelectionMode('single');
-                this.operationalCannons.onSelectionChange = (selection, lastChange) => {
-                    if (selection.length > 0)
-                        this.bustedCannons.unselectAll();
-                    this.updatePageTitle()
-                };
-            }
-            else if (stateName === 'client_rerollCannon')
-            {
-                this.operationalCannons.setSelectionMode('multiple', args.args.possibleToFireCannons);
-                this.operationalCannons.onSelectionChange = (selection, lastChange) => {
-                    if (selection.length == this.clientStateArgs.counter)
-                        this.operationalCannons.setSelectableCards(selection);
-                    else
-                        this.operationalCannons.setSelectableCards(args.args.possibleToFireCannons);
-                    this.updatePageTitle();
-                };
-            }
-
-            if (this.isCurrentPlayerActive())
-            {
+                // Possible Action based instead of state based
                 if (args.args.possibleActions.includes('Draw') && args.args.location == 'deck')
                 {
                     this.waterDeck.setSelectionMode('single');
@@ -794,6 +774,43 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                         this.playerHand.onSelectionChange = (selection, lastChange) => {this.updatePageTitle()};
                     }
                 }
+            }
+            
+            // Cannons have to be a totally seperate clause because could be triggered whether the player is active player or not
+            switch (stateName)
+            {
+                case 'client_chestSelected':
+                    this.myChests.setSelectionMode('single', [this.clientStateArgs.chest]);
+                    this.myChests.selectCard(this.clientStateArgs.chest);
+                    break;
+
+                case 'client_upgradeCannon':
+                    // Make selecting a card in one stock deselect everything in the other
+                    this.bustedCannons.setSelectionMode('single');
+                    this.bustedCannons.onSelectionChange = (selection, lastChange) => {
+                        if (selection.length > 0)
+                            this.operationalCannons.unselectAll();
+                        this.updatePageTitle()
+                    };
+
+                    this.operationalCannons.setSelectionMode('single');
+                    this.operationalCannons.onSelectionChange = (selection, lastChange) => {
+                        if (selection.length > 0)
+                            this.bustedCannons.unselectAll();
+                        this.updatePageTitle()
+                    };
+                    break;
+
+                case 'client_rerollCannon':
+                    this.operationalCannons.setSelectionMode('multiple', args.args.possibleToFireCannons);
+                    this.operationalCannons.onSelectionChange = (selection, lastChange) => {
+                        if (selection.length == this.clientStateArgs.counter)
+                            this.operationalCannons.setSelectableCards(selection);
+                        else
+                            this.operationalCannons.setSelectableCards(args.args.possibleToFireCannons);
+                        this.updatePageTitle();
+                    };
+                    break;
             }
         },
 
@@ -854,7 +871,11 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                         'data-color': this.gamedatas.players[this.player_id].color,
                     }, 'myCharacterItemsWrapper');
                     break;
-                
+
+                case 'client_chestSelected':
+                    this.myChests.setSelectionMode('none');
+                    break;
+
                 case 'client_upgradeCannon':
                     this.operationalCannons.setSelectionMode('none');
                     this.bustedCannons.setSelectionMode('none');
@@ -1048,6 +1069,18 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                                     }, {color: 'primary'});
                             }
                         });
+                }
+                if (stateName == 'client_chestSelected')
+                {
+                    this.statusBar.addActionButton(_('Show/Hide Chest'), () => {
+                        this.bga.actions.performAction('actFlipChest', {'chestId': this.clientStateArgs.chest.id}, {checkAction: false, checkPossibleAction: false});
+                        this.clientStateArgs = {};
+                        this.bga.states.restoreServerGameState();
+                    });
+                    this.statusBar.addActionButton(_('Cancel'), () => {
+                        this.clientStateArgs = {};
+                        this.bga.states.restoreServerGameState();
+                    }, {color: 'secondary'});
                 }
             }
         },      
