@@ -81,7 +81,6 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             console.log( "Starting game setup" );
             console.log( `Enemy is ${gamedatas.globals.enemy}.`);
             console.log(gamedatas);
-            const playerColor = gamedatas.players[gamedatas.currentPlayer].color;
 
             document.getElementById('game_play_area').insertAdjacentHTML('beforeend', `
             <div id="gameCenter"> 
@@ -140,24 +139,31 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 <b id="sirensScreechDialsLabel">${_('Declared Dials')}</b>
                 <div id="sirensScreechDials"></div>
             </div>
-                <div id="myHandWrapper" class="whiteblock">
-                    <b id="myHandLabel">${_('My hand')}</b>
-                    <div id="myHand"></div>
-                    <div id="otherChestsDiv_${gamedatas.currentPlayer}" class="revealedChests"></div>
-                </div>
+            <div id="myHandWrapper" class="whiteblock"></div>
             <div id="otherHands"></div>
-            <div id="myCharacterWrapper" class="whiteblock">
-                <b id="myCharacterLabel">${_('My character')}</b>
-                <div id="myCharacterItemsWrapper" class="flexRow">
-                    <div id="myCharacter" class="sheet characterSheet actionSide" data-color="${playerColor}"></div>
-                    <div id="myChests"></div>
-                </div>
-            </div>
+            <div id="myCharacterWrapper" class="whiteblock"></div>
             <div id="myCrewWrapper" class="whiteblock">
                 <b id="myCrewLabel">${_('My crew')}</b>
                 <div id="myCrew" class="flexRow"></div>
             </div>
             `);
+
+            // Everything that a player can see that a spectator shouldnt have access to
+            if (!this.bga.players.isCurrentPlayerSpectator())
+            {
+                document.getElementById('myHandWrapper').innerHTML = `
+                    <b id="myHandLabel">${_('My hand')}</b>
+                    <div id="myHand"></div>
+                    <div id="otherChestsDiv_${gamedatas.currentPlayer}" class="revealedChests"></div>`;
+
+                const playerColor = gamedatas.players[gamedatas.currentPlayer].color;
+                document.getElementById('myCharacterWrapper').innerHTML = `
+                    <b id="myCharacterLabel">${_('My character')}</b>
+                    <div id="myCharacterItemsWrapper" class="flexRow">
+                        <div id="myCharacter" class="sheet characterSheet actionSide" data-color="${playerColor}"></div>
+                        <div id="myChests"></div>
+                    </div>`;
+            }
 
             // Adds the special location if we are playing the shark or skullsairs
             // (Yes this feels slightly out of place, but it has to be before setupCards call because it attaches a bga-cards object to the div)
@@ -287,7 +293,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             // Display chests in one of these two places because im getting a race condition between them
             if (gamedatas.otherHands != null)
                 this.displayFinalState(this.gamedatas.otherHands, this.gamedatas.allChests, this.gamedatas.globals.ENEMY_HP >= 0, true);
-            else
+            else if (!this.bga.players.isCurrentPlayerSpectator())
             {
                 this.chests.addCards(gamedatas.chests.breachesColumn);
                 this.myChests.addCards(gamedatas.myChests).then(() => {
@@ -446,15 +452,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             this.waterColumn.onCardCountChange = (cardCount) => {dojo.style('waterColumn', 'height', `${this.calculateStockHeight(cardCount, this.smallCardGap)}px`)};
             this.treasureColumn = this.setupColumnStock('treasureColumn', null, this.waterManager);
             this.treasureColumn.onCardCountChange = (cardCount) => {dojo.style('treasureColumn', 'height', `${this.calculateStockHeight(cardCount, this.smallCardGap)}px`)};
-        
-            const playerHandStock = BgaCards.LineStock;
-            this.playerHand = new playerHandStock(this.waterManager, document.getElementById('myHand'), {
-                autoPlace: card => card.location === 'hand' && card.location_arg === this.player_id,
-                //fanShaped: true,
-            });
-///* FLAG */    this.playerHand.onCardClick = (card) => {this.onCardClick('myHand', card);};
-            this.playerHand.onSelectionChange = (selection, lastChange) => this.updatePageTitle();
-
+            
             //this.cannonsDeck = this.setupDeck('cannonDrawPile', this.cannonManager, 1);   
             this.bustedCannons = this.setupColumnStock('breachesColumn', 'bustedCannons', this.cannonsManager, this.bigCardGap);
             this.bustedCannons.setSort((a, b) => a.type - b.type);
@@ -494,25 +492,6 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     dojo.style('chests', 'display', `flex`);
             };
 
-            this.myChests = new BgaCards.LineStock(this.chestManager, document.getElementById('myChests'), {
-                center: true,
-                direction: 'column',
-                gap: '10px',
-            });
-            this.myChests.onCardClick = (chest) => {
-                if (this.clientStateArgs?.chest?.id == chest.id)
-                {
-                    this.bga.states.restoreServerGameState();
-                    delete this.clientStateArgs.chest;
-                }
-                else
-                {
-                    this.clientStateArgs.chest = chest;
-                    this.setClientState('client_chestSelected');
-                }
-            };
-
-
             // Set it up so you cannot select a cannon and breach at the same time
             this.resetBreachesSelection();
             this.bustedCannons.onSelectionChange = (selection, lastChanged) => {
@@ -546,12 +525,46 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 
             this.populateStock(this.waterColumn, gamedatas.waterColumn);
             this.populateStock(this.treasureColumn, gamedatas.treasureColumn);
-            this.populateStock(this.playerHand, gamedatas.hand);
 
             this.populateStock(this.bustedCannons, gamedatas.bustedCannons);
             this.populateStock(this.operationalCannons, gamedatas.operationalCannons);
 
             this.populateStock(this.breaches, gamedatas.breaches);
+
+            // Current player is a player (not a spectator)
+            if (!this.bga.players.isCurrentPlayerSpectator())
+            {
+                // Player Hand
+                const playerHandStock = BgaCards.LineStock;
+                this.playerHand = new playerHandStock(this.waterManager, document.getElementById('myHand'), {
+                    autoPlace: card => card.location === 'hand' && card.location_arg === this.player_id,
+                    //fanShaped: true,
+                });
+                this.populateStock(this.playerHand, gamedatas.hand);
+    ///* FLAG */    this.playerHand.onCardClick = (card) => {this.onCardClick('myHand', card);};
+                
+                // Players Chests
+                this.myChests = new BgaCards.LineStock(this.chestManager, document.getElementById('myChests'), {
+                    center: true,
+                    direction: 'column',
+                    gap: '10px',
+                });
+                this.myChests.onCardClick = (chest) => {
+                    if (this.clientStateArgs?.chest?.id == chest.id)
+                    {
+                        this.bga.states.restoreServerGameState();
+                        delete this.clientStateArgs.chest;
+                    }
+                    else
+                    {
+                        this.clientStateArgs.chest = chest;
+                        this.setClientState('client_chestSelected');
+                    }
+                };
+
+
+               this.playerHand.onSelectionChange = (selection, lastChange) => this.updatePageTitle();
+            }
         },
         
         setupColumnStock: function(column, divId = null, manager, gap = this.smallCardGap)
@@ -678,6 +691,10 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
         //
         onEnteringState: function(stateName, args)
         {
+            // Spectators shouldnt need any of these things
+            if (this.bga.players.isCurrentPlayerSpectator())
+                return;
+
             if (this.isCurrentPlayerActive())
             {
                 switch(stateName)
@@ -826,6 +843,10 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
         //
         onLeavingState: function( stateName )
         {
+            // Spectators shouldnt need any of this
+            if (this.bga.players.isCurrentPlayerSpectator())
+                return;
+
             console.log( 'Leaving state: '+stateName );
             
             switch(stateName)
@@ -900,6 +921,10 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
         //      
         onUpdateActionButtons: function( stateName, args )
         {
+            // Spectators shouldnt need any of this
+            if (this.bga.players.isCurrentPlayerSpectator())
+                return;
+
             console.log( 'onUpdateActionButtons: '+stateName, args );
                       
             if( this.isCurrentPlayerActive() )
