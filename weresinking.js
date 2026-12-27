@@ -115,12 +115,15 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                                 <div id="bustedDice" class="diceColumn"></div>
                             </div>
                             <div id="breaches"></div>
+                            <div id="chests"></div>
                             <div id="breachesColumnDials" class="dialColumn"></div>
                         </div>
                         <div id="cannonsColumnWrapper" class="column">
                             <div id="cannonColumnAttackDice" class="sendToFront"></div>
-                            <div id="cannonsColumn"></div>
-                            <div id="operationalDice" class="diceColumn"></div>
+                            <div id="operationalCannonsWrapper">
+                                <div id="cannonsColumn"></div>
+                                <div id="operationalDice" class="diceColumn"></div>
+                            </div>
                             <div id="cannonsColumnDials" class="dialColumn"></div>
                         </div>
                     </div>
@@ -140,12 +143,14 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 <div id="myHandWrapper" class="whiteblock">
                     <b id="myHandLabel">${_('My hand')}</b>
                     <div id="myHand"></div>
+                    <div id="otherChestsDiv_${gamedatas.currentPlayer}" class="revealedChests"></div>
                 </div>
             <div id="otherHands"></div>
             <div id="myCharacterWrapper" class="whiteblock">
                 <b id="myCharacterLabel">${_('My character')}</b>
                 <div id="myCharacterItemsWrapper" class="flexRow">
                     <div id="myCharacter" class="sheet characterSheet actionSide" data-color="${playerColor}"></div>
+                    <div id="myChests"></div>
                 </div>
             </div>
             <div id="myCrewWrapper" class="whiteblock">
@@ -208,20 +213,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     continue; // For spectators when no dial should be displayed before they are declared
                 dojo.create("div", {id: `dial_${dial['id']}`, class: "dial", 'data-value': dial['dial_value'], 'data-color': gamedatas.players[dial['id']].color}, parentElement);
             }
-
-            // Controls the amount of space for cards (the height of the gap between the board and the player hand)
-            this.correctGapUnderBoard();
             
-            // Add character sheets for my crew
-            for (var player_id in gamedatas.players)
-            {
-                if (player_id === gamedatas.currentPlayer + '')
-                    continue;
-
-                var color = gamedatas.players[player_id].color;
-                dojo.create("div", {class: "sheet characterSheet backstorySide", 'data-color': color}, 'myCrew');
-            }
-
             // Player Panels!
             for (var playerId in gamedatas.players)
             {
@@ -269,14 +261,50 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 this.chestSizeCounters[playerId].setValue(Number(gamedatas.players[playerId].chestSize));
             }
 
-            if (gamedatas.endScores != null)
+            // Add character sheets for my crew
+            this.otherPlayersChests = new Map();
+            for (var player_id in gamedatas.players)
             {
+                if (player_id === gamedatas.currentPlayer + '')
+                    continue;
+
+                var color = gamedatas.players[player_id].color;
+                dojo.create("div", {class: "otherPlayersItems", id: 'otherPlayer_'+player_id}, 'myCrew');
+                dojo.create("div", {class: "sheet characterSheet backstorySide", 'data-color': color}, 'otherPlayer_'+player_id);
+                let otherChestsElement = dojo.create("div", {id: 'otherPlayerChests_'+player_id}, 'otherPlayer_'+player_id);
+                
+                let otherPlayerChestStock = new BgaCards.LineStock(this.chestManager, otherChestsElement, {direction: 'column'});
+                for (var i = 0; i < gamedatas.chests.revealed.length; i++)
+                {
+                    let chest = gamedatas.chests.revealed[i];
+                    if (chest.location === player_id + '')
+                        otherPlayerChestStock.addCard(chest);
+                }
+
+                this.otherPlayersChests.set(player_id, otherPlayerChestStock);
+            }
+
+            // Display chests in one of these two places because im getting a race condition between them
+            if (gamedatas.otherHands != null)
+                this.displayFinalState(this.gamedatas.otherHands, this.gamedatas.allChests, this.gamedatas.globals.ENEMY_HP >= 0, true);
+            else
+            {
+                this.chests.addCards(gamedatas.chests.breachesColumn);
+                this.myChests.addCards(gamedatas.myChests).then(() => {
+                    for (var i = 0; i < gamedatas.myChests.length; i++)
+                    {
+                        let chest = gamedatas.myChests[i];
+                        let element = this.myChests.getCardElement(chest);
+                        dojo.create('div', {'class': 'myChestVisibility', 'data-chest-hidden': chest.hidden}, element);
+                    }
+                });
+            }
+
+//            if (gamedatas.endScores != null)
+//            {
 //              for (let playerId in gamedatas.endScores)
 //                  this.bga.playerPanels.getScoreCounter(playerId).setValue(Number(gamedatas.endScores[playerId].pointCount));
-            }
-            if (gamedatas.otherHands != null)
-                this.displayGameState(this.gamedatas.otherHands, this.gamedatas.globals.ENEMY_HP >= 0);
-
+//            }
             // Score sheet
 //          this.scoreSheet = new BgaScoreSheet.ScoreSheet(
 //              document.getElementById(`my-score-sheet`), // an empty div on your template to place the score sheet on
@@ -308,6 +336,9 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 ////                    },
 //              });
 
+            // Controls the amount of space for cards (the height of the gap between the board and the player hand)
+            this.correctGapUnderBoard();
+            
             console.log( "Ending game setup" );
         },
         
@@ -371,6 +402,23 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 cardClickEventFilter: 'all', 
             });
 
+            this.chestManager = new BgaCards.Manager({
+                animationManager: this.animationManager,
+                type: `weresinking-chest`,
+                getId: (chest) => chest.id,
+                setupFrontDiv: (chest, div) => {
+                    div.dataset.value = chest.value;
+                },
+                setupBackDiv: (chest, div) => {
+                    div.dataset.value = chest.value;
+                },
+                isCardVisible: (chest) => chest.value !== 'Backside',
+                cardWidth: 69,
+                cardHeight: 33.666,
+                cardBorderRadius: '5px',
+                cardClickEventFilter: 'all', 
+            });
+
             this.diceManager = new BgaDice.Manager({
                 animationManager: this.animationManager,
                 type: 'weresinking-die',
@@ -395,9 +443,9 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             this.waterDiscard.addCards(gamedatas.discardDeck);
 
             this.waterColumn = this.setupColumnStock('waterColumn', null, this.waterManager);
-            this.waterColumn.onCardCountChange = (cardCount) => {dojo.style('waterColumnDials', 'margin-top', `${this.calculateStockHeight(cardCount, this.smallCardGap) + this.gapBetweenCardsAndDials}px`)};
+            this.waterColumn.onCardCountChange = (cardCount) => {dojo.style('waterColumn', 'height', `${this.calculateStockHeight(cardCount, this.smallCardGap)}px`)};
             this.treasureColumn = this.setupColumnStock('treasureColumn', null, this.waterManager);
-            this.treasureColumn.onCardCountChange = (cardCount) => {dojo.style('treasureColumnDials', 'margin-top', `${this.calculateStockHeight(cardCount, this.smallCardGap) + this.gapBetweenCardsAndDials}px`)};
+            this.treasureColumn.onCardCountChange = (cardCount) => {dojo.style('treasureColumn', 'height', `${this.calculateStockHeight(cardCount, this.smallCardGap)}px`)};
         
             const playerHandStock = BgaCards.LineStock;
             this.playerHand = new playerHandStock(this.waterManager, document.getElementById('myHand'), {
@@ -409,22 +457,78 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 
             //this.cannonsDeck = this.setupDeck('cannonDrawPile', this.cannonManager, 1);   
             this.bustedCannons = this.setupColumnStock('breachesColumn', 'bustedCannons', this.cannonsManager, this.bigCardGap);
-            this.bustedCannons.onCardCountChange = (cardCount) => this.correctBreachesColumnSpacing();
             this.bustedCannons.setSort((a, b) => a.type - b.type);
-
-            this.operationalCannons = this.setupColumnStock('cannonsColumn', null, this.cannonsManager, this.bigCardGap);
-            this.operationalCannons.onCardCountChange = (cardCount) => {dojo.style('cannonsColumnDials', 'margin-top', `${this.calculateStockHeight(cardCount, this.bigCardGap) + this.gapBetweenCardsAndDials}px`)};
-            this.operationalCannons.onSelectionChange = (selection, lastChange) => this.updatePageTitle();
+            this.bustedCannons.onCardCountChange = (cardCount) => {
+                dojo.style('bustedCannonsWrapper', 'height', `${this.calculateStockHeight(cardCount, this.bigCardGap)}px`);
+                if (cardCount == 0)
+                    dojo.style('bustedCannonsWrapper', 'display', `none`);
+                else
+                    dojo.style('bustedCannonsWrapper', 'display', `block`);
+            };
 
             this.breachesDeck = this.setupDeck('breachesDrawPile', this.breachesManager, gamedatas.deckCount.breaches);
             this.breaches = this.setupColumnStock('breachesColumn', 'breaches', this.breachesManager, this.bigCardGap);
-            this.breaches.onCardCountChange = (cardCount) => this.correctBreachesColumnSpacing();
+            this.breaches.onCardCountChange = (cardCount) => {
+                dojo.style('breaches', 'height', `${this.calculateStockHeight(cardCount, this.bigCardGap)}px`);
+                if (cardCount == 0)
+                    dojo.style('breaches', 'display', `none`);
+                else
+                    dojo.style('breaches', 'display', `block`);
+            };
+
+            this.operationalCannons = this.setupColumnStock('cannonsColumn', null, this.cannonsManager, this.bigCardGap);
+            this.operationalCannons.onSelectionChange = (selection, lastChange) => this.updatePageTitle();
+            this.operationalCannons.onCardCountChange = (cardCount) => {dojo.style('operationalCannonsWrapper', 'height', `${this.calculateStockHeight(cardCount, this.bigCardGap)}px`)};
+
+            // Display available chests in the Breaches Column
+            this.chests = new BgaCards.LineStock(this.chestManager, document.getElementById('chests'), {
+                center: true,
+                direction: 'column',
+                gap: '10px',
+            });
+            
+            this.chests.onCardCountChange = (cardCount) => {
+                if (cardCount == 0)
+                    dojo.style('chests', 'display', `none`);
+                else
+                    dojo.style('chests', 'display', `flex`);
+            };
+
+            this.myChests = new BgaCards.LineStock(this.chestManager, document.getElementById('myChests'), {
+                center: true,
+                direction: 'column',
+                gap: '10px',
+            });
+            this.myChests.onCardClick = (chest) => {
+                if (this.clientStateArgs?.chest?.id == chest.id)
+                {
+                    this.bga.states.restoreServerGameState();
+                    delete this.clientStateArgs.chest;
+                }
+                else
+                {
+                    this.clientStateArgs.chest = chest;
+                    this.setClientState('client_chestSelected');
+                }
+            };
+
 
             // Set it up so you cannot select a cannon and breach at the same time
             this.resetBreachesSelection();
             this.bustedCannons.onSelectionChange = (selection, lastChanged) => {
                 if (selection.length > 0) 
+                {
                     this.breaches.unselectAll();
+                    this.chests.unselectAll();
+                }
+                this.updatePageTitle();
+            };
+            this.chests.onSelectionChange = (selection, lastChanged) => {
+                if (selection.length > 0)
+                {
+                    this.bustedCannons.unselectAll();
+                    this.breaches.unselectAll();
+                }
                 this.updatePageTitle();
             };
 
@@ -610,6 +714,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                         {
                             this.bustedCannons.setSelectionMode('single', args.args.possibleToPatch.cannon);    
                             this.breaches.setSelectionMode('single', args.args.possibleToPatch.breach);
+                            this.chests.setSelectionMode('single', args.args.possibleToPatch.chest);
                         }
                         else if (args.args.possibleActions.includes('ContributeHammer'))
                         {
@@ -648,9 +753,8 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                         }
                         break;
                 }
-            }
-            if (this.isCurrentPlayerActive())
-            {
+
+                // Possible Action based instead of state based
                 if (args.args.possibleActions.includes('Draw') && args.args.location == 'deck')
                 {
                     this.waterDeck.setSelectionMode('single');
@@ -678,6 +782,43 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     }
                 }
             }
+            
+            // Cannons have to be a totally seperate clause because could be triggered whether the player is active player or not
+            switch (stateName)
+            {
+                case 'client_chestSelected':
+                    this.myChests.setSelectionMode('single', [this.clientStateArgs.chest]);
+                    this.myChests.selectCard(this.clientStateArgs.chest);
+                    break;
+
+                case 'client_upgradeCannon':
+                    // Make selecting a card in one stock deselect everything in the other
+                    this.bustedCannons.setSelectionMode('single');
+                    this.bustedCannons.onSelectionChange = (selection, lastChange) => {
+                        if (selection.length > 0)
+                            this.operationalCannons.unselectAll();
+                        this.updatePageTitle()
+                    };
+
+                    this.operationalCannons.setSelectionMode('single');
+                    this.operationalCannons.onSelectionChange = (selection, lastChange) => {
+                        if (selection.length > 0)
+                            this.bustedCannons.unselectAll();
+                        this.updatePageTitle()
+                    };
+                    break;
+
+                case 'client_rerollCannon':
+                    this.operationalCannons.setSelectionMode('multiple', args.args.possibleToFireCannons);
+                    this.operationalCannons.onSelectionChange = (selection, lastChange) => {
+                        if (selection.length == this.clientStateArgs.counter)
+                            this.operationalCannons.setSelectableCards(selection);
+                        else
+                            this.operationalCannons.setSelectableCards(args.args.possibleToFireCannons);
+                        this.updatePageTitle();
+                    };
+                    break;
+            }
         },
 
         // onLeavingState: this method is called each time we are leaving a game state.
@@ -700,6 +841,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     this.resetBreachesSelection();
                     this.bustedCannons.setSelectionMode('none');
                     this.breaches.setSelectionMode('none');
+                    this.chests.setSelectionMode('none');
                     this.playerHand.setSelectionMode('none');
                     this.waterDeck.setSelectionMode('none');
                     break;
@@ -736,6 +878,20 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                         'data-color': this.gamedatas.players[this.player_id].color,
                     }, 'myCharacterItemsWrapper');
                     break;
+
+                case 'client_chestSelected':
+                    this.myChests.setSelectionMode('none');
+                    break;
+
+                case 'client_upgradeCannon':
+                    this.operationalCannons.setSelectionMode('none');
+                    this.bustedCannons.setSelectionMode('none');
+                    break;
+
+                case 'client_rerollCannon':
+                    this.operationalCannons.unselectAll();
+                    this.operationalCannons.setSelectionMode('none');
+                    break;
             }               
         }, 
 
@@ -761,12 +917,12 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 //                    this.statusBar.addActionButton(_('Pass'), () => this.bga.actions.performAction("actPass"), { color: 'secondary' }); 
 //                    break;
                     case 'declareDial':
-                        this.statusBar.addActionButton(_('Bucket'), () => {this.clientStateArgs.actualValue = 'bucket'; this.onActualValueSelected(args.screech)});
-                        this.statusBar.addActionButton(_('Plunder'), () => {this.clientStateArgs.actualValue = 'plunder'; this.onActualValueSelected(args.screech)});
+                        this.statusBar.addActionButton(_('Bucket'), () => {this.onActualDialValueSelected(args.screech, 'bucket')});
+                        this.statusBar.addActionButton(_('Plunder'), () => {this.onActualDialValueSelected(args.screech, 'plunder')});
                         if (args.possibleActions.includes('patch'))
-                            this.statusBar.addActionButton(_('Patch'), () => {this.clientStateArgs.actualValue = 'patch'; this.onActualValueSelected(args.screech)});
+                            this.statusBar.addActionButton(_('Patch'), () => {this.onActualDialValueSelected(args.screech, 'patch')});
                         if (args.possibleActions.includes('fire'))
-                            this.statusBar.addActionButton(_('Fire'), () => {this.clientStateArgs.actualValue = 'fire'; this.onActualValueSelected(args.screech)});
+                            this.statusBar.addActionButton(_('Fire'), () => {this.onActualDialValueSelected(args.screech, 'fire')});
                         break;
 
                     case 'client_selectDialLocation':
@@ -776,6 +932,10 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                             this.statusBar.addActionButton(_('Patch'), () => this.bga.actions.performAction("actDeclareDial", {value: this.clientStateArgs.actualValue, location: 'patch'}));
                         if (args.possibleActions.includes('fire'))
                             this.statusBar.addActionButton(_('Fire'), () => this.bga.actions.performAction("actDeclareDial", {value: this.clientStateArgs.actualValue, location: 'fire'}));
+                        this.statusBar.addActionButton(_('Cancel'), () => {
+                            this.clientStateArgs = {};
+                            this.bga.states.restoreServerGameState();
+                        }, {color: 'secondary'});
                         break;
 
                     case 'resolveBucket': 
@@ -801,14 +961,15 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                             }, {color: 'primary', disabled: this.waterDeck.getSelection().length == 0});
                         if (args.possibleActions.includes('Patch'))
                             this.statusBar.addActionButton(_('Patch'), () => {
-                                card = this.bustedCannons.getSelection().concat(this.breaches.getSelection())[0];
+                                card = this.bustedCannons.getSelection().concat(this.breaches.getSelection()).concat(this.chests.getSelection())[0];
                                 this.bga.actions.performAction("actPatch", {
                                     'cardId': card.id,
-                                    'type': card.type,
+                                    'type': card.type ?? 'chest',
                                 });
                                 this.bustedCannons.unselectAll();
                                 this.breaches.unselectAll();
-                            }, {color: 'primary', disabled: this.bustedCannons.getSelection().length != 1 && this.breaches.getSelection().length != 1});
+                                this.chests.unselectAll();
+                            }, {color: 'primary', disabled: this.bustedCannons.getSelection().length + this.breaches.getSelection().length + this.chests.getSelection().length == 0});
                         else if (args.possibleActions.includes('ContributeHammer'))
                         {
                             this.statusBar.addActionButton(_('Yes'), () => {
@@ -859,6 +1020,76 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                         this.playerHand.setSelectionMode('none');
                     }, {color: 'primary', disabled: this.playerHand.getSelection().length == 0});
             }
+        
+            if (!this.myChests.isEmpty())
+            {
+                switch (stateName)
+                {
+                    case 'client_upgradeCannon':
+                        this.statusBar.addActionButton(_('Upgrade Cannon'), () => {
+                            let selectedCards = this.bustedCannons.getSelection().concat(this.operationalCannons.getSelection()).map((card) => card.id);
+                            this.bga.actions.performAction('actPlayChest', {'chestId': this.clientStateArgs.chestId, 'cardIds': selectedCards}, {checkAction: false, checkPossibleAction: false});
+                        }, 
+                        {color: 'primary', disabled: this.bustedCannons.getSelection().length + this.operationalCannons.getSelection().length != 1});
+                        this.statusBar.addActionButton(_('Cancel'), () => {
+                            this.clientStateArgs = {};
+                            this.bga.states.restoreServerGameState();
+                        }, {color: 'secondary'});
+                        break;
+
+                    case 'client_rerollCannon':
+                        this.statusBar.addActionButton(_('Reroll Cannon(s)'), () => {
+                            this.bga.actions.performAction('actPlayChest', {'chestId': this.clientStateArgs.chestId, 'cardIds': this.operationalCannons.getSelection().map((card) => card.id)}, {checkAction: false, checkPossibleAction: false}, {color: 'primary', disabled: this.operationalCannons.getSelection().length > 0 && this.operationalCannons.getSelection().length <= this.clientStateArgs.counter});
+                        },
+                        {color: 'primary', disabled: this.operationalCannons.getSelection().length == 0});
+                        this.statusBar.addActionButton(_('Cancel'), () => {
+                            this.clientStateArgs = {};
+                            this.bga.states.restoreServerGameState();
+                        }, {color: 'secondary'});
+                        break;
+
+                    default:
+                        let playableChests = {
+                            'ExtraCannon': _('Play Chest: Extra Single Cannon'),
+                            'Upgrade': _('Play Chest: Upgrade Cannon'),
+                            '1Reroll': _('Play Chest: One Blank Cannon Die Reroll'),
+                            '2Rerolls': _('Play Chest: Two Blank Cannon Die Rerolls')
+                        };
+                        let chestMap = {'ExtraCannon': true, 'Upgrade': true, '1Reroll': true, '2Rerolls': true};
+                        let chests = this.myChests.getCards();
+                        chests.forEach((chest) => {
+                            if (playableChests[chest.value] != undefined && chestMap[chest.value])
+                            {
+                                chestMap[chest.value] = false;
+                                if (chest.value === 'ExtraCannon')
+                                    this.statusBar.addActionButton(playableChests[chest.value], () => this.bga.actions.performAction('actPlayChest', {'chestId':chest.id}, {checkAction: false, checkPossibleAction: false}));
+                                else if (chest.value === 'Upgrade')
+                                    this.statusBar.addActionButton(playableChests[chest.value], () => {
+                                        this.clientStateArgs.chestId = chest.id;
+                                        this.setClientState('client_upgradeCannon', {descriptionmyturn: _("${you} must choose a cannon to upgrade")});
+                                    });
+                                else if ((chest.value === '1Reroll' || chest.value === '2Rerolls') & args?.possibleActions?.includes('ShootYeTreasure'))
+                                    this.statusBar.addActionButton(playableChests[chest.value], () => {
+                                        this.clientStateArgs.chestId = chest.id;
+                                        this.clientStateArgs.counter = Number(chest.value.charAt(0)); this.setClientState('client_rerollCannon', {descriptionmyturn: _("${you} must choose cannon(s) to reroll")});
+                                        this.setClientState('client_rerollCannon', {descriptionmyturn: _("${you} must choose cannon(s) to reroll")});
+                                    }, {color: 'primary'});
+                            }
+                        });
+                }
+                if (stateName == 'client_chestSelected')
+                {
+                    this.statusBar.addActionButton(_('Show/Hide Chest'), () => {
+                        this.bga.actions.performAction('actFlipChest', {'chestId': this.clientStateArgs.chest.id}, {checkAction: false, checkPossibleAction: false});
+                        this.clientStateArgs = {};
+                        this.bga.states.restoreServerGameState();
+                    });
+                    this.statusBar.addActionButton(_('Cancel'), () => {
+                        this.clientStateArgs = {};
+                        this.bga.states.restoreServerGameState();
+                    }, {color: 'secondary'});
+                }
+            }
         },      
 
         ///////////////////////////////////////////////////
@@ -892,25 +1123,6 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
         },
         
         // Animation helpers
-        correctBreachesColumnSpacing: function()
-        {
-            this.gapBetweenCannonsAndBreaches = (this.permanentBreaches > 0) ? 30 : 20;
-            
-            dojo.style('breaches', 'margin-top', `${
-                this.calculateStockHeight(this.bustedCannons.getCardCount(), this.bigCardGap)
-                    + (this.bustedCannons.getCardCount() == 0 || this.breaches.getCardCount() == 0 ? 0 : this.gapBetweenCannonsAndBreaches)
-            }px`);
-
-            // Breaches are 34px tall, have a 5px gap between them, and the bottom one has a margin-bottom of 15px. Plus an extra 15px for margin collapsing
-            dojo.style('breachesColumnDials', 'margin-top', `${
-                      (this.permanentBreaches > 0 ? 15: 0)
-                    + this.calculateStockHeight(this.bustedCannons.getCardCount(), this.bigCardGap)
-                    + (this.bustedCannons.getCardCount() == 0 || this.breaches.getCardCount() == 0 ? 0 : this.gapBetweenCannonsAndBreaches)
-                    + this.calculateStockHeight(this.breaches.getCardCount(), this.bigCardGap)
-                    + this.gapBetweenCardsAndDials
-            }px`);
-        },
-        
         correctGapUnderBoard: function()
         {
             var water = 0, treasure = 0, breaches = 0, cannons = 0;
@@ -932,6 +1144,8 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 breaches += this.calculateStockHeight(this.breaches.getCardCount(), this.bigCardGap); 
             if (this.bustedCannons.getCardCount() > 0 && this.breaches.getCardCount() > 0)
                 breaches += 20; // Account for the gap between busted cannons and breaches?
+            if (this.chests.getCardCount() > 0)
+                breaches += 15 + this.chests.getCardCount() * 40;
             
             if (this.operationalCannons.getCardCount() > 0)
             {
@@ -972,7 +1186,10 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
         {
             this.breaches.onSelectionChange = (selection, lastChanged) => {
                 if (selection.length > 0) 
+                {
                     this.bustedCannons.unselectAll();
+                    this.chests.unselectAll();
+                }
                 this.updatePageTitle();
             };
             this.breaches.unselectAll();
@@ -990,22 +1207,44 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             this.bga.gameArea.removeLastTurnBanner();
         },
 
-        displayGameState: function(hands, enemyDefeated)
+        displayFinalState: function(hands, chests, enemyDefeated, refreshed = false)
         {
+            console.log(chests);
             // Display Other Players' Hands
-            currentPlayer = this.bga.players.getCurrentPlayerId();
-            console.log(currentPlayer);
+            currentPlayer = this.bga.players.getCurrentPlayerId() + '';
+            const chestStocks = new Map();
+
+            chestStocks.set(currentPlayer, new BgaCards.LineStock(this.chestManager, document.getElementById('otherChestsDiv_'+currentPlayer), {}));
             for (let playerId in hands)
             {
-                console.log(playerId === currentPlayer);
                 if (playerId == currentPlayer)
                     continue;
+
                 const otherHandWrapper = dojo.create('div', {'id': 'otherHand_'+playerId, 'class': 'whiteblock'}, 'otherHands');
                 otherHandWrapper.innerHTML = `  
                         <b>${_(this.bga.players.getFormattedPlayerName(playerId)+"'s Hand")}</b>
-                        <div id="otherHandDiv_${playerId}"></div>`
+                        <div id="otherHandDiv_${playerId}"></div>
+                        <div id="otherChestsDiv_${playerId}" class="revealedChests"></div>
+                    `;
                 const otherHand = new BgaCards.LineStock(this.waterManager, document.getElementById('otherHandDiv_'+playerId), {});
                 this.populateStock(otherHand, hands[playerId]);
+                chestStocks.set(playerId, new BgaCards.LineStock(this.chestManager, document.getElementById('otherChestsDiv_'+playerId), {}));
+            }
+            
+            
+            // Reveal the other chests
+            let chestStockSettings = (refreshed) ? {} : {fromStock: this.myChests};
+            for (const chest of chests)
+            {
+                const location = chest.location;
+                delete chest.location;
+
+                if (location == currentPlayer)
+                    chestStocks.get(location).addCard(chest, chestStockSettings);
+                else if (Number(location) > 0)
+                    chestStocks.get(location).addCard(chest);
+                else if (location == '0')
+                    (refreshed) ? this.chests.addCard(chest) : this.chests.setCardVisible(chest);
             }
 
             // Display Game End Condition
@@ -1051,18 +1290,17 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 //              this.bga.actions.performAction('actTemptingTune', {});
         },
 
-        onActualValueSelected: function(screech)
+        onActualDialValueSelected: function(screech, actualValue)
         {
             if (screech != undefined && screech)
             {
-                 this.bga.actions.performAction("actDeclareDial", {value: this.clientStateArgs.actualValue, location: this.clientStateArgs.actualValue});
+                 this.bga.actions.performAction("actDeclareDial", {value: actualValue, location: actualValue});
             }
             else
             {
                 var playerId = this.bga.players.getActivePlayerId();
-                var actualValue = this.clientStateArgs.actualValue;
                 dojo.attr(`dial_${playerId}`, 'data-value', actualValue);
-
+                this.clientStateArgs.actualValue = actualValue;
                 this.setClientState('client_selectDialLocation', {
                     descriptionmyturn: _("${you} must select your \'Public\' Dial Action"),
                 });
@@ -1098,6 +1336,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             // Ignore notifications! These notifications have private versions, communicating private information privy only to the current player
             this.notifqueue.setIgnoreNotificationCheck('actDraw', (notif) => (notif.args.player_id == this.player_id));
             this.notifqueue.setIgnoreNotificationCheck('actDiscard', (notif) => (notif.args.player_id == this.player_id));
+            this.notifqueue.setIgnoreNotificationCheck('actPatch', (notif) => (notif.args.player_id == this.player_id && notif.args.problem === 'chest'));
         },  
         
         // From this point and below, you can write your game notifications handling methods
@@ -1133,6 +1372,9 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
         {
             console.log('notif_sinkingProcedures');
             console.log(notif);
+    
+            // Create a chest for each chest
+            notif.chests.forEach(id => this.chests.addCard({'id': id, 'value': 'Backside'}));
 
             // Adjust water threshold sheet
             switch (notif.thresholdLevel)
@@ -1164,6 +1406,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             if (this.breaches.getCardCount() > 0)
             {
                 this.breachesDeck.addCards(this.breaches.getCards().map(card => ({id: card.id,})));
+                dojo.style('permanentBreaches', 'display', 'block');
                 dojo.create('div', {class: 'permanentBreach'}, 'permanentBreaches');
                 this.permanentBreaches++;
                 this.correctBreachesColumnSpacing();
@@ -1262,7 +1505,10 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             console.log('notif_resolveBasicCannon');
             console.log(notif);
         
-            this.bustedCannons.addCard(notif.card, {fromStock: this.cannons});
+            var card = notif.card;
+            card.location = 'breachesColumn';
+            dojo.style('bustedCannons', 'display', 'flex');
+            this.bustedCannons.addCard(card, {fromStock: this.operationalCannons});
             
             // We have to find the correct die so the value doesnt change
             var bustedDie = null;
@@ -1369,10 +1615,8 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     source = this.waterDeck;
                     break;
             }
-            //if (source != this.waterDeck)   
             source.removeCard(card, {slideTo: this.getPlayerPanelElement(notif.player_id)});
             
-            // TODO Need to animate moving it to player panel
             this.handSizeCounters[notif.player_id].incValue(1);
             this.correctGapUnderBoard();
         },
@@ -1503,8 +1747,28 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     this.resetBreachesSelection();
                     this.breachesDeck.addCard(notif.card);
                     break;
+
+                case 'chest':
+                    this.chests.unselectAll();
+                    this.otherPlayersChests.get(notif.player_id).addCard(notif.chest, {fromStock: this.chests});
+                    this.chestSizeCounters[notif.player_id].incValue(1);
+                    break;
             }
             
+        },
+
+        notif_actPatchPrivate: function(notif)
+        {
+            switch (notif.problem)
+            {
+                case 'chest':
+                    this.myChests.addCard(notif.chest, {fromStock: this.chests}).then(() => {
+                        let element = this.myChests.getCardElement(notif.chest);
+                        dojo.create('div', {'class': 'myChestVisibility', 'data-chest-hidden': '1'}, element);
+                    });
+                    this.chestSizeCounters[this.bga.players.getCurrentPlayerId()].incValue(1);
+                    break;
+            }
         },
 
         notif_actPlayCard: function(notif)
@@ -1662,12 +1926,114 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             this.correctGapUnderBoard();    
         },
 
+        notif_actPlayChest: function(notif)
+        {
+            console.log('notif_actPlayChest');
+            console.log(notif);
+
+            switch (notif.chest.value)
+            {
+                case 'ExtraCannon':
+                    this.operationalCannons.addCard(notif.cannon);
+                    this.operationalDice.addDie(notif.die);
+                    break;
+                    
+                case 'Upgrade':
+                    if (notif.oldCannon.location === 'cannonsColumn')
+                    {
+                        let cards = this.operationalCannons.getCards();
+                        var cardIndex = -1;
+                        for (var i = 0; i < cards.length; i++)
+                        {
+                            if (cards[i].id === notif.oldCannon.id)
+                            {
+                                cardIndex = i; 
+                                break;
+                            }
+                        }
+                        console.log('Card index found: ' + cardIndex);
+                        console.log(cards);
+                        cards[i] = notif.newCannon;
+                        this.operationalCannons.removeAll();
+                        this.operationalCannons.addCards(cards);
+//                      this.operationalCannons.removeCard(notif.oldCannon);
+//                      this.operationalCannons.addCard(notif.newCannon, {index: cardIndex});
+                    }
+                    else
+                    {
+                        this.bustedCannons.removeCard(notif.oldCannon);
+                        this.bustedCannons.addCard(notif.newCannon);
+                    }
+                    
+                    let dieStock = notif.oldCannon.location === 'cannonsColumn' ? this.operationalDice : this.bustedDice;
+                    let dice = dieStock.getDice();
+                    for (var i = 0; i < dice.length; i++)
+                    {
+                        if (dice[i].id === notif.oldCannon.id)
+                        {
+                            dieStock.removeDie(dice[i]);
+                            dieStock == this.bustedDice ? dieStock.addDie(notif.newDie) : dieStock.addDie(notif.newDie, {index: i});
+                            break;
+                        }
+                    }
+                    this.bga.states.restoreServerGameState();
+                    break;
+                
+                case '1Reroll':
+                case '2Rerolls':
+                    this.bga.states.restoreServerGameState();
+                    break;
+            }
+                
+            if (notif.player_id == this.bga.players.getCurrentPlayerId()) 
+            {
+                this.myChests.removeCard(notif.chest, {fadeOut: true});
+                this.clientStateArgs = {};
+            }
+
+            this.chestSizeCounters[notif.player_id].incValue(-1);
+            this.updatePageTitle();
+        },
+
+        notif_actFlipChest: function(notif)
+        {
+            console.log('notif_actFlipChest');
+            console.log(notif);
+
+            if (notif.player_id !== this.bga.players.getCurrentPlayerId()+'')
+            {
+                let otherPlayerChestStock = this.otherPlayersChests.get(notif.player_id);
+                let otherPlayerChests = otherPlayerChestStock.getCards();
+
+                for (var i = 0; i < otherPlayerChests.length; i++)
+                {
+                    let chest = otherPlayerChests[i];
+                    if (chest.id+'' === notif.chest.id)
+                    {
+                        otherPlayerChestStock.removeCard(chest);
+
+                        delete notif.chest.location;
+                        delete notif.chest.hidden;
+                        otherPlayerChestStock.addCard(notif.chest);
+                        break;
+                    }
+                }
+
+            }
+            else
+            {
+                let chestElement = this.myChests.getCardElement(notif.chest);
+                let chestVisibilityElement = dojo.query("> .myChestVisibility", chestElement)[0];
+                dojo.attr(chestVisibilityElement, 'data-chest-hidden', notif.chest.hidden);
+            }
+        },
+
         notif_endScores: function(notif)
         {
             console.log('notif_endScores');
             console.log(notif);
 
-            this.displayGameState(notif.hands, notif.enemyDefeated);
+            this.displayFinalState(notif.hands, notif.allChests, notif.enemyDefeated);
         },
         
         // Kraken ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

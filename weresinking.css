@@ -105,6 +105,15 @@
 
 #myCrew {
     flex-wrap: wrap;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.otherPlayersItems {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
 }
 
 /* Critical divs positioning/styling:
@@ -181,6 +190,15 @@
 #breachesColumnWrapper {
     margin-left: 65px;
     width: 120px;
+
+    /* This here sorcery shall magically fix all my whitespace between children struggles! */
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-under-board);
+}
+
+#permanentBreaches {
+    display: none;
 }
 
 .permanentBreach {
@@ -191,10 +209,21 @@
     margin-bottom: 5px; /* The spacing between two permanent breaches */
 }
 
+/* Eliminate whitespace between permanent breaches and the next item */
 #permanentBreaches > .permanentBreach:last-child {
-    margin-bottom: var(--gap-under-board);
-    /* Matching the margin-bottom: 15px of the #gameboard */
-    /* If you want to adjust this, also adjust the details of this.gapBetweenCannonsAndBreaches and #cannonsColumn*/
+    margin-bottom: 0px;
+}
+
+#bustedCannonsWrapper {
+    display: none;
+}
+
+#breaches {
+    display: none;
+}
+
+#chests {
+    display: none;
 }
 
 #cannonsColumnWrapper {
@@ -595,7 +624,7 @@
     width: 102px;
     height: 102px;
     border-radius: 51px;
-    margin-bottom: var(--gap-between-dials);
+    margin-top: var(--gap-between-dials);
     background-image: url('img/Dials.jpg');
 }
 
@@ -705,6 +734,74 @@
 
 .dutiesChecklist.back {
     background-position-y: 50%;
+}
+
+.weresinking-chest .bga-cards_card-side {
+    background: url('img/Chests.jpg');
+    background-position-x: 0px;
+}
+
+#myChests {
+    margin-right: 10px;
+}
+
+.weresinking-chest-back[data-value="Backside"] {
+    background-position-y: 0px;
+}
+
+.weresinking-chest-front[data-value="2pts"] {
+    background-position-y: 269.333px;
+}
+
+.weresinking-chest-front[data-value="4pts"] {
+    background-position-y: 235.666px;
+}
+
+.weresinking-chest-front[data-value="6pts"] {
+    background-position-y: 202px;
+}
+
+.weresinking-chest-front[data-value="1Reroll"] {
+    background-position-y: 168.333px;
+}
+
+.weresinking-chest-front[data-value="2Rerolls"] {
+    background-position-y: 134.666px;
+}
+
+.weresinking-chest-front[data-value="Upgrade"] {
+    background-position-y: 101px;
+}
+
+.weresinking-chest-front[data-value="ExtraCannon"] {
+    background-position-y: 67.333px;
+}
+
+.weresinking-chest-front[data-value="Empty"] {
+    background-position-y: 33.666px;
+}
+
+.myChestVisibility {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    position: absolute;
+    top: 0;
+    left: 0;
+    margin: 2px;
+    z-index: 100;
+}
+
+.myChestVisibility[data-chest-hidden='1'] {
+   background-color: red;
+}
+
+.myChestVisibility[data-chest-hidden='0'] {
+   background-color: green;
+}
+
+.revealedChests {
+    margin-top: 10px;
 }
 
 /* Player panel! Spacing and styling. All of the necessary icons. */

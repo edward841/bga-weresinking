@@ -17,6 +17,8 @@
 declare(strict_types=1);
 namespace Bga\Games\weresinking;
 use Bga\GameFramework\Actions\Types\IntArrayParam;
+use Bga\GameFramework\Actions\CheckAction;
+use Bga\GameFramework\UserException;
 
 require_once(APP_GAMEMODULE_PATH . "module/table/table.game.php");
 
@@ -88,16 +90,20 @@ class Game extends \Table
         ));
         if ($waterCardNbr >= $waterThreshold)
         {
+            // Sinking procedures here
+            // STEP 1: Remove the lowest section of the ship from the game and take out its two Chest Tokens (without revealing them)
+            // STEP 2: Place the Chest Tokens face-down in the bottom of the Breaches Column
+            $thresholdLevel *= -1;
+            $chestIds = array_keys($this->getCollectionFromDB("SELECT `chest_id` FROM `chests` WHERE `location`='$thresholdLevel'"));
+            $this->DbQuery("UPDATE `chests` SET `location`='0' WHERE `location`='$thresholdLevel'");
+            $thresholdLevel *= -1;
+
             $this->notify->all('sinkingProcedures', clienttranslate('The number of cards is equal to or greater than the Water Threshold. Continue on to sinking procedures.'), array(
                 'playerNbr' => $this->getPlayersNumber(),
                 'thresholdLevel' => $this->globals->get('THRESHOLD_LEVEL'),
                 'deckNbr' => $this->water->countCardInLocation('deck') + $this->water->countCardInLocation('discard') + $this->water->countCardInLocation('waterColumn') + $this->water->countCardInLocation('treasureColumn'),
+                'chests' => $chestIds,
             ));
-
-            // Sinking procedures here
-            // STEP 1: Remove the lowest section of the ship from the game and take out its two Chest Tokens (without revealing them)
-            // STEP 2: Place the Chest Tokens face-down in the bottom of the Breaches Column
-            // TODO Implement chests...
 
             // STEP 3: Move the Threshold Sheet to the next level
             $thresholdLevel = $this->globals->inc('THRESHOLD_LEVEL', 1);
@@ -876,11 +882,19 @@ class Game extends \Table
     }
 
     // Handle different types of problems differently (cannon vs breach vs TODO chest)
+    // Type is a little confusing it depends on what kind of thing is being described here...
+    // For cannons: type will be one of {'1', '2', '3'} to indicate its strength (single, double, or triple)
+    // For breaches: type will be the name of the breach, one of {'minor', 'major', 'massive', 'monster'}
+    // For chests: type will simply be 'chest'
     public function actPatch(int $cardId, string $type)
     {
         $this->debug("\n\nactPatch: cardId: $cardId, type: $type\n\n");
+
+        // Problem is the kind of thing: 'cannon', 'breach', or 'chest' so we can handle it appropriately (must be one of the keys of $args['possibleToPatch'])
         $problem = 'cannon';
-        if (strlen($type) > 1)
+        if ($type === 'chest')
+            $problem = $type;
+        else if (strlen($type) > 1)
             $problem = 'breach';
 
         // Safety checks first!
@@ -889,7 +903,7 @@ class Game extends \Table
         $message = '';
         if (!in_array('Patch', $args['possibleActions']))
             $message = 'Patch is not in the possible actions';
-        else if (count($args['possibleToPatch']['cannon']) + count($args['possibleToPatch']['breach']) == 0)
+        else if (count($args['possibleToPatch']['cannon']) + count($args['possibleToPatch']['breach']) + count($args['possibleToPatch']['chest']) == 0)
             $message = 'There is nothing broken right now that can be patched!';
         else if (!in_array($cardId, ($possibleToPatch = array_column($args['possibleToPatch'][$problem], 'id'))))
         {
@@ -953,6 +967,20 @@ class Game extends \Table
 
                     $this->gamestate->setPlayersMultiactive(array($list['availableHammers'][$list['pledgeIndex']]), null, true);
                 }
+                break;
+
+            case 'chest':
+                $this->DbQuery("UPDATE `chests` SET `location`='$playerId' WHERE `chest_id`='$cardId'");
+                $this->notify->all('actPatch', clienttranslate('${player_name} busted open a chest'), array(
+                    'player_id' => $playerId,
+                    'player_name' => $this->getPlayerNameById((int) $playerId),
+                    'chest' => ['id' => $cardId, 'value' => 'Backside'],
+                    'problem' => $problem,
+                ));
+                $this->notify->player(intval($playerId), 'actPatchPrivate', clienttranslate('You busted open a chest'), array(
+                    'chest' => ['id' => $cardId, 'value' => $this->getUniqueValueFromDB("SELECT `value` FROM `chests` WHERE `chest_id`='$cardId'")],
+                    'problem' => $problem,
+                ));
                 break;
         }
     
@@ -1117,8 +1145,7 @@ class Game extends \Table
         // If it was a miss, mark that the cannon was activated (if successful, it was marked as activated by fireCannons)
         $this->discard($cardId);
         $this->notifyForCardsDiscarded(array($this->water->getCard($cardId)), intval($this->getActivePlayerId()), 'discard', false);
-        if (!$this->fireCannons(array($cannonId)))
-            $this->addToLIST($cannonId);
+        $this->fireCannons(array($cannonId), true);
 
         // Stats work
         $playerId = (int) $this->gamestate->getActivePlayerList()[0];
@@ -1198,6 +1225,140 @@ class Game extends \Table
         $this->gamestate->nextState($nextAction);
     }
 
+    #[CheckAction(false)]
+    public function actPlayChest(int $chestId, #[IntArrayParam(min: 1, max: 2)] array $cardIds = null)
+    {
+        // Check that it is possible to play this chest
+        $playerId = $this->getCurrentPlayerId();
+        if ($this->isSpectator())
+            throw new UserException("Spectators cannot perform this action");
+        $chest = $this->getNonEmptyObjectFromDB("SELECT `location`, `value` FROM `chests` WHERE `chest_id`='$chestId'");
+        if ($chest['location'] !== $playerId)
+            throw new UserException("You cannot play a chest you don't have");
+
+        unset($chest['location']);
+
+        switch ($chest['value'])
+        {
+            case 'ExtraCannon':
+                $cannon = $this->getObjectFromDB("SELECT `card_id` id, `card_type` type FROM `cannon` WHERE `card_type`='1' AND `card_location`='deck'");
+                $cannon['location'] = 'cannonsColumn';
+                $this->addToColumn($cannon['location'], null, $cannon['id']);
+                $die = ['id' => $cannon['id'], 'color' => 'Cannon'.$cannon['type'], 'face' => $this->getUniqueValueFromDB("SELECT `value` FROM `dice` WHERE `die_id`='{$cannon['id']}'")];
+                $this->notify->all('actPlayChest', clienttranslate('${player_name} played a chest giving us an Extra Single Cannon'), array(
+                    'player_id' => $playerId,
+                    'player_name' => $this->getPlayerNameById((int) $playerId),
+                    'chest' => $chest,
+                    'cannon' => $cannon,
+                    'die' => $die,
+                ));
+
+                // This resends the arg function data (potentially allowing a player to instantly select fire on their dial or fire the cannon)
+                $this->gamestate->nextState('again');
+                break;
+
+            case 'Upgrade':
+                if ($cardIds == null || count($cardIds) != 1)
+                    throw new UserException("Must choose one cannon to upgrade");
+                $cannonId = $cardIds[0];
+                $cannon = $this->getObjectFromDB("SELECT `card_id` id, `card_type` type, `card_location` location, `card_location_arg` FROM `cannon` WHERE `card_id`='$cannonId'");
+                if ($cannon == null)
+                    throw new UserException("No such cannon to upgrade");
+                else if ($cannon['location'] === 'deck')
+                    throw new UserException("Must choose a cannon in the Breaches Column or Cannon Column");
+                else if ($cannon['type'] === '3')
+                    throw new UserException(clienttranslate("Cannot upgrade a Triple-Shot Cannon"));
+
+                // Get the id of an available cannon of one higher strength
+                // Check for the unlikely edge case where there is no such cannon card available (they could have 3 doubles and a single, impossible to get a fourth double)
+                $newType = intval($cannon['type']) + 1;
+                $possibleCannons = $this->getCollectionFromDB("SELECT `card_id` FROM `cannon` WHERE `card_location`='deck' AND `card_type`='$newType'");
+                if (count($possibleCannons) == 0)
+                    throw new UserException(clienttranslate("No more {$this->tokens['cannons'][$newType]} available"));
+                $newCannonId = array_keys($possibleCannons)[0];
+
+                $this->cannons->moveCard($cannonId, 'deck');
+                $this->cannons->moveCard($newCannonId, $cannon['location'], $cannon['card_location_arg']);
+
+                $die = ['id' => $newCannonId, 'color' => 'Cannon'.$newType, 'face' => $this->getUniqueValueFromDB("SELECT `value` FROM `dice` WHERE `die_id`='$newCannonId'")];
+                //unset($cannon['card_location_arg']);
+                $this->notify->all('actPlayChest', clienttranslate('${player_name} played a chest to upgrade a cannon'), array(
+                    'player_id' => $playerId,
+                    'player_name' => $this->getPlayerNameById((int) $playerId),
+                    'chest' => $chest,
+                    'oldCannon' => $cannon,
+                    'newCannon' => $this->cannons->getCard($newCannonId),
+                    'newDie' => $die,
+                ));
+                break;
+
+            case '1Reroll':
+            case '2Rerolls':
+                if ($this->gamestate->getCurrentMainState()['name'] !== 'resolveFire')
+                    throw new UserException('Must be in Resolve Fire state');
+                else if (!in_array('ShootYeTreasure', $this->argResolveFire()['possibleActions'], true))
+                    throw new UserException('Must be able to reroll a cannon miss');
+                else if ($cardIds == null || count($cardIds) == 0)
+                    throw new UserException('Must select a cannon to reroll');
+                else if (count($cardIds) > (int) $chest['value'][0])
+                    throw new UserException('Too many cannons selected');
+                $operableCannons = array_keys($this->getNonEmptyCollectionFromDB("SELECT `card_id` FROM `cannon` WHERE `card_location`='cannonsColumn'"));
+                if (count(array_diff($cardIds, $operableCannons)) > 0)
+                    throw new UserException('Must choose cannons in the cannons column');
+                else if (count(array_diff($cardIds, $this->globals->get('LIST'))) != count($cardIds))
+                    throw new UserException('Cannot reroll a cannon that has already been rerolled');
+
+                $this->notify->all('actPlayChest', clienttranslate('${player_name} played a chest to reroll cannon(s)'), array(
+                    'player_id' => $playerId,
+                    'player_name' => $this->getPlayerNameById((int) $playerId),
+                    'chest' => $chest,
+                ));
+                $this->fireCannons($cardIds, true);
+
+                // Must re-enter the resolveFire state to resend updated args (now the active player cant select a rerolled die, maybe they cant even reroll a die anymore)
+                $this->gamestate->nextState('again');
+                break;
+
+            default:
+                throw new UserException("This chest does not play");
+        }
+
+        // If we made it this far, it was a huge success and we must now remove the chest from the players supply
+        // We'll arbitrarily call -10 the used chests pile, it could be anything less than -3 but wanted a decent gap to avoid confusion
+        $this->DbQuery("UPDATE `chests` SET `location`='-10' WHERE `chest_id`='$chestId'");
+    }
+
+    #[CheckAction(false)]
+    public function actFlipChest(int $chestId)
+    {
+        // Check that it is possible to play this chest
+        $playerId = $this->getCurrentPlayerId();
+        if ($this->isSpectator())
+            throw new UserException("Spectators cannot perform this action");
+        $chest = $this->getNonEmptyObjectFromDB("SELECT `chest_id` id, `location`, `value`, `hidden` FROM `chests` WHERE `chest_id`='$chestId'");
+        if ($chest['location'] !== $playerId)
+            throw new UserException("You cannot play a chest you don't have");
+
+        $initialSide = $chest['hidden'];
+        $newSide = !$initialSide;
+        if ($newSide)
+            $chest['value'] = 'Backside';
+
+        $sqlValue = $newSide ? 1 : 0;
+        $chest['hidden'] = $sqlValue.'';
+        $this->DbQuery("UPDATE `chests` SET `hidden`='$sqlValue' WHERE `chest_id`='$chestId'");
+
+        $message = $newSide ? clienttranslate('${player_name} hid a revealed chest') :
+            clienttranslate('${player_name} revealed that they have a ${chest_value} Chest');
+        $this->notify->all('actFlipChest', $message, array(
+                    'player_id' => $playerId,
+                    'player_name' => $this->getPlayerNameById((int) $playerId),
+                    'chest' => $chest,
+                    'chest_value' => $chest['value'],
+        ));
+    }
+
+
     public function actPass()
     {
         $state = $this->gamestate->getCurrentMainStateId();
@@ -1234,9 +1395,9 @@ class Game extends \Table
     public function argDeclareDial()
     {
         $possibleActions =  ['bucket', 'plunder'];
-    
-        // TODO incorporate chests here
-        if ($this->breaches->countCardInLocation('breachesColumn') > 0 || $this->cannons->countCardInLocation('breachesColumn') > 0)
+
+        $chestCount = count($this->getCollectionFromDB("SELECT `chest_id` FROM `chests` WHERE `location`='0'"));
+        if ($this->breaches->countCardInLocation('breachesColumn') + $this->cannons->countCardInLocation('breachesColumn') + $chestCount > 0)
             array_push($possibleActions, 'patch');
         
         if ($this->cannons->countCardInLocation('cannonsColumn') > 0)
@@ -1334,6 +1495,7 @@ class Game extends \Table
             
             $cannons = array_values($this->cannons->getCardsInLocation('breachesColumn'));
             $breaches = array_values($this->breaches->getCardsInLocation('breachesColumn'));
+            $chests = array_map(fn($id) => ['id' => $id, 'value' => 'Backside'], array_keys($this->getCollectionFromDB("SELECT `chest_id` FROM `chests` WHERE `location` = '0'")));
 
             // Filter out the breaches that have failed or are too big for the current number of hammers
             $breaches = array_values(array_filter($breaches, function($card, $key) {
@@ -1341,7 +1503,7 @@ class Game extends \Table
                     $this->tokens['breaches'][$card['type']]['scale'] <= count($this->globals->get('LIST')['availableHammers']); 
             }, ARRAY_FILTER_USE_BOTH));
 
-            $args['possibleToPatch'] = ['cannon' => $cannons, 'breach' => $breaches];
+            $args['possibleToPatch'] = ['cannon' => $cannons, 'breach' => $breaches, 'chest' => $chests];
         }
         else
         {
@@ -1361,7 +1523,7 @@ class Game extends \Table
         $flag = $this->globals->get('FLAG');
         $activePlayer = $this->getActivePlayerId();
         
-        $operableCannons = $this->getNonEmptyCollectionFromDB("SELECT dice.die_id id, cannon.card_type, cannon.card_type_arg FROM `dice` INNER JOIN `cannon` ON dice.die_id = cannon.card_id WHERE cannon.card_location = 'cannonsColumn'");
+        $operableCannons = $this->getNonEmptyCollectionFromDB("SELECT `card_id` id, `card_type`, `card_type_arg` FROM `cannon` WHERE `card_location`='cannonsColumn'");
         $args['operableCannons'] = array_keys($operableCannons);
 
         // First action of fire action: Fire all cannons!
@@ -1373,14 +1535,27 @@ class Game extends \Table
         }
 
         $treasure = array_keys($this->getCollectionFromDB("SELECT `card_id` FROM `water` WHERE `card_location`='hand' AND `card_location_arg`='$activePlayer' AND `card_type` != 'clearWater'"));
+        // All the cannons that have successfully hit or already been rerolled
         $alreadyActivated = (array) $this->globals->get('LIST');
         
         // nbr indicates how many more times the player can shoot their treasure
         // This is either the number of treasure cards they have or the number of active cannons they haven't re-rolled yet, whichever is less
-        $nbr = min(count($treasure), count($args['operableCannons']) - count($alreadyActivated));
+        $canBeRerolledNbr = count($args['operableCannons']) - count($alreadyActivated);
+        $nbr = min(count($treasure), $canBeRerolledNbr);
+
+        // Of course chests make it more complicated... if anyone has a chest and a cannon missed we allow ShootYeTreasure to give an opportunity for playing the reroll cannon chests
+        $someoneHasAChest = false;
+        foreach (array_values($this->getObjectListFromDB("SELECT `chest_id`, `location` FROM `chests`", true)) as $chestLocation)
+        {
+            if (intval($chestLocation) > 0)
+            {
+                $someoneHasAChest = true;
+                break;
+            }
+        }
 
         // If nbr > 0, then the player must be given a chance to Shoot Ye Treasure
-        if ($nbr > 0)
+        if ($nbr > 0 || ($someoneHasAChest && $canBeRerolledNbr > 0))
         {
             $notYetActivated = [];
             foreach (array_diff(array_keys($operableCannons), $alreadyActivated) as $id)
@@ -1515,10 +1690,11 @@ class Game extends \Table
         $result['players'] = $this->getCollectionFromDb('SELECT `player_id` `id`, `player_score` `score`, `player_color` `color` FROM `player`');
 
         // Hand size and chest size for player panels...
+        $chestCounts = $this->getDoubleKeyCollectionFromDB("SELECT `location`, `chest_id` FROM `chests`");
         foreach (array_keys($result['players']) as $id)
         {
             $result['players'][$id]['handSize'] = $this->water->countCardInLocation('hand', $id);
-            $result['players'][$id]['chestSize'] = 0;
+            $result['players'][$id]['chestSize'] = array_key_exists($id.'', $chestCounts) ? count($chestCounts[$id.'']) : 0;
         }
 
         // Dials!
@@ -1644,16 +1820,47 @@ class Game extends \Table
         }
         $result['attackDice'] = $dice;
 
+        $result['chests'] = [
+            'breachesColumn' => array(),
+            'revealed' => array(),
+        ];
+        $result['myChests'] = array();
+        $allChests = array();
+
+        foreach ($this->getCollectionFromDB("SELECT `chest_id` id, `location`, `value`, `hidden` FROM `chests`") as $id => $details)
+        {
+            // Setup the allChests for end game displaying
+            $allChests[] = $details;
+
+            // Location 0 = chests in breaches column
+            if ($details['location'] == 0)
+                $result['chests']['breachesColumn'][] = ['id' => $id, 'value' => 'Backside'];
+            // Location === $currentPlayerId are chests the player claimed
+            else if ($details['location'] === $currentPlayerId . '')
+                $result['myChests'][] = ['id' => $id, 'value' => $details['value'], 'hidden' => $details['hidden']];
+            // Location > 0 are player chests
+            else if (intval($details['location']) > 0)
+            {
+                if ($details['hidden'])
+                    $result['chests']['revealed'][] = ['id' => $id, 'value' => 'Backside', 'location' => $details['location']];
+                else
+                    $result['chests']['revealed'][] = ['id' => $id, 'value' => $details['value'], 'location' => $details['location']];
+            }
+        }
+
         // Developer Help: (may want to delete or comment for final version)
         $result['constants'] = get_defined_constants(true)['user'];
 
         // Straight from the docs on how to handle end game scoring (https://en.doc.boardgamearena.com/BgaScoreSheet)
         $result['endScores'] = null;
         $result['otherHands'] = null;
+        $result['allChests'] = null;
         if (intval($this->gamestate->state_id()) >= STATE_END_GAME)
         {
             $result['endScores'] = $this->getEndScores();
             $result['otherHands'] = array();
+            $result['allChests'] = $allChests;
+            
             foreach (array_keys($result['players']) as $id)
             {
                 if ($id !== $currentPlayerId)
@@ -1766,6 +1973,31 @@ class Game extends \Table
      */
     protected function populateDatabase()
     {
+        // STEP B: Ship Assembly (chest setup)
+        // Shuffle the chests and set two aside for each hull section
+        $allChests = ["2pts", "4pts", "6pts", "1Reroll", "2Rerolls", "Upgrade", "Upgrade", "Upgrade", "ExtraCannon", "Empty"];
+        $remainingChests = array_fill(0, 10, true);
+        $selectedChests = [];
+        while (count($selectedChests) < 6)
+        {
+            $rand = \bga_rand(0, 9);
+            if ($remainingChests[$rand])
+            {
+                $remainingChests[$rand] = false;
+                $selectedChests[] = $allChests[$rand];
+            }
+        }
+        $tableRows = [];
+        for ($level = -1; $level > -4; $level--)
+        {
+            for ($i = 0; $i < 2; $i++)
+            {
+                $tableRows[] = "('$level', '" . array_pop($selectedChests) . "')";
+            }
+        }
+        $sqlData = implode(',', $tableRows);
+        $this->DbQuery("INSERT INTO `chests` (`location`, `value`) VALUES $sqlData;");
+
         // Setup the water cards ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         // Build the deck, make player hands, setup the water and treasure columns
         $waterDeckCards = [];
@@ -1970,14 +2202,6 @@ class Game extends \Table
         $this->water->pickCardsForLocation($nbr, 'deck', 'hand', $this->getActivePlayerId());
     }
 
-    public function testFire()
-    {
-        //$operableCannons = $this->getNonEmptyCollectionFromDB("SELECT dice.die_id FROM `cannon` INNER JOIN `dice` ON cannon.card_id = dice.die_id WHERE cannon.card_location = 'cannonsColumn'");
-        
-        $operableCannons = $this->argResolveFire()['operableCannons'];
-        $this->fireCannons($operableCannons);
-    }
-
     public function testUpdate()
     {
         $this->notify->all('testUpdate', '', array(
@@ -1995,6 +2219,27 @@ class Game extends \Table
         
         foreach (array_keys($this->loadPlayersBasicInfos()) as $id)
             $this->water->pickCardsForLocation(\bga_rand(2,10), 'deck', 'hand', $id);
+    }
+    
+    #[Debug(reload: true)]
+    public function debug_randomizeChests()
+    {
+        // List all locations to go to
+        $locations = array_keys($this->loadPlayersBasicInfos());
+        $locations[] = '-10';
+        $locations[] = '0';
+
+        // Randomly select 6 values from locations
+        $values = [];
+        for ($i = 0; $i < 6; $i++)
+            $values[] = $locations[\bga_rand(0, count($locations) - 1)];
+        $ids = array_keys($this->getCollectionFromDB("SELECT `chest_id` FROM `chests`"));
+
+        // Build up the UPDATE query
+        $sqlString = '';
+        for ($i = 0; $i < 6; $i++)
+            $sqlString .= "WHEN {$ids[$i]} THEN {$values[$i]} ";
+        $this->DbQuery("UPDATE `chests` SET `location` = CASE `chest_id` $sqlString END");
     }
 
     #[Debug(reload: true)]
@@ -2024,6 +2269,21 @@ class Game extends \Table
     public function debug_resolveEnemyDice()
     {
         $this->stResolveEnemyDice();
+    }
+
+    public function debug_resolveWater()
+    {
+        $this->resolveBasicWater();
+    }
+
+    public function debug_resolveBreach()
+    {
+        $this->resolveBasicBreach();
+    }
+
+    public function debug_resolveCannon()
+    {
+        $this->resolveBasicCannon();
     }
 
     // Helper Functions! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -2182,7 +2442,7 @@ class Game extends \Table
         return array_keys($hand)[\bga_rand(0, count($hand) - 1)];
     }
 
-    public function fireCannons(array $cannonIds) : bool 
+    public function fireCannons(array $cannonIds, bool $reroll = false) : bool
     {
         // Roll each given cannon and update the database with the new values
         if ($cannonIds == null)
@@ -2196,7 +2456,7 @@ class Game extends \Table
                 $updateString .= "WHEN $id THEN " . \bga_rand(1,6) . ' ';
             $this->DbQuery("UPDATE `dice` SET `value` = CASE `die_id` $updateString END WHERE `die_id` IN ('". implode("','", $cannonIds)."')");
         }
-    
+   
         // Deal a damage to the enemy for each successful hit!
         $rolls = $this->getNonEmptyCollectionFromDB("SELECT `die_id`, `type`, `value` FROM `dice` WHERE `die_id` in ('" . implode("','", $cannonIds) . "')"); 
         $successes = 0;
@@ -2207,7 +2467,8 @@ class Game extends \Table
             $cannon = ['single', 'double', 'triple'][((int) $details['type']) - 1];
             $this->bga->tableStats->inc("{$cannon}_cannon_rolls", 1);
             $this->bga->tableStats->inc("total_cannon_rolls", 1);
-
+            $success = false;
+   
             // A single shot cannon succeeds when the value is 1, 
             // A double shot cannon succeeds when the value is a 1 or 2, 
             // A triple shot cannon succeeds when the value is a 1, 2, or 3,
@@ -2220,13 +2481,18 @@ class Game extends \Table
                 else
                 {
                     $successes++;
+                    $success = true;
                     $dieChanged = $this->damageEnemy();
                     if ($dieChanged != null)
                         $diceChanged[] = $dieChanged;
-                    $this->addToLIST($id);
                 }
             }
+
+            // Add to LIST if it is a success or reroll
+            if ($success || $reroll)
+                $this->addToLIST($id);
         }
+
         $this->notify->all('firedCannons', clienttranslate('Fired ${totalNbr} cannons, ${hitNbr} enemy hits'), array(
             'totalNbr' => count($cannonIds),
             'rolls' => $rolls,
@@ -2431,6 +2697,14 @@ class Game extends \Table
                     $endScores[$id]['handCount'] -= $counts['clearWater'];
             }
         }
+
+        // Account for points from chests
+        foreach ($this->getObjectListFromDB("SELECT `chest_id`, `location`, `value` FROM `chests`") as $chest)
+        {
+            if (intval($chest['location']) > 0 && substr($chest['value'], 1) === 'pts')
+                $endScores[$chest['location']]['pointCount'] += intval(substr($chest['value'], 0, 1));
+        }
+
         return $endScores;
     }   
 
