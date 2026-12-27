@@ -63,7 +63,7 @@ $gameinfos = [
     // Note: if you are NOT using any tie breaker, leave the empty string.
     //
     // Example: 'tie_breaker_description' => totranslate( "Number of remaining cards in hand" ),
-	'tie_breaker_description' => clienttranslate('If enemy was defeated, fewest cards in hand. If the ship sank, highest total point value of treasure in hand'),
+    'tie_breaker_description' => clienttranslate('If enemy was defeated, fewest cards in hand. If the ship sank, highest total point value of treasure in hand'),
 
     // If in the game, all losers are equal (no score to rank them or explicit in the rules that losers are not ranked between them), set this to true
     // The game end result will display "Winner" for the 1st player and "Loser" for all other players
@@ -84,7 +84,7 @@ $gameinfos = [
     'language_dependency' => false,
 
     // Colors attributed to players
-	'player_colors' => ["ff5165", "f19c27", "00c398", "4ccaf2", "af73b1", "646D74"],
+    'player_colors' => ["ff5165", "f19c27", "00c398", "4ccaf2", "af73b1", "646D74"],
 
     // Favorite colors support : if set to "true", support attribution of favorite colors based on player's preferences (see reattributeColorsBasedOnPreferences PHP method)
     // NB: this parameter is used only to flag games supporting this feature; you must use (or not use) reattributeColorsBasedOnPreferences PHP method to actually enable or disable the feature.
