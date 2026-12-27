@@ -781,6 +781,25 @@
     background-position-y: 33.666px;
 }
 
+.myChestVisibility {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    position: absolute;
+    top: 0;
+    left: 0;
+    margin: 2px;
+    z-index: 100;
+}
+
+.myChestVisibility[data-chest-hidden='1'] {
+   background-color: red;
+}
+
+.myChestVisibility[data-chest-hidden='0'] {
+   background-color: green;
+}
+
 .revealedChests {
     margin-top: 10px;
 }

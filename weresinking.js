@@ -290,7 +290,14 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             else
             {
                 this.chests.addCards(gamedatas.chests.breachesColumn);
-                this.myChests.addCards(gamedatas.myChests);
+                this.myChests.addCards(gamedatas.myChests).then(() => {
+                    for (var i = 0; i < gamedatas.myChests.length; i++)
+                    {
+                        let chest = gamedatas.myChests[i];
+                        let element = this.myChests.getCardElement(chest);
+                        dojo.create('div', {'class': 'myChestVisibility', 'data-chest-hidden': chest.hidden}, element);
+                    }
+                });
             }
 
 //            if (gamedatas.endScores != null)
@@ -1744,7 +1751,6 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 case 'chest':
                     this.chests.unselectAll();
                     this.otherPlayersChests.get(notif.player_id).addCard(notif.chest, {fromStock: this.chests});
-                    console.log('chestSizeCounters...', this.chestSizeCounters);
                     this.chestSizeCounters[notif.player_id].incValue(1);
                     break;
             }
@@ -1756,7 +1762,10 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             switch (notif.problem)
             {
                 case 'chest':
-                    this.myChests.addCard(notif.chest, {fromStock: this.chests});
+                    this.myChests.addCard(notif.chest, {fromStock: this.chests}).then(() => {
+                        let element = this.myChests.getCardElement(notif.chest);
+                        dojo.create('div', {'class': 'myChestVisibility', 'data-chest-hidden': '1'}, element);
+                    });
                     this.chestSizeCounters[this.bga.players.getCurrentPlayerId()].incValue(1);
                     break;
             }
@@ -2010,6 +2019,12 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     }
                 }
 
+            }
+            else
+            {
+                let chestElement = this.myChests.getCardElement(notif.chest);
+                let chestVisibilityElement = dojo.query("> .myChestVisibility", chestElement)[0];
+                dojo.attr(chestVisibilityElement, 'data-chest-hidden', notif.chest.hidden);
             }
         },
 

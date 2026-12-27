@@ -1341,11 +1341,11 @@ class Game extends \Table
 
         $initialSide = $chest['hidden'];
         $newSide = !$initialSide;
-        $chest['hidden'] = $newSide;
         if ($newSide)
             $chest['value'] = 'Backside';
 
         $sqlValue = $newSide ? 1 : 0;
+        $chest['hidden'] = $sqlValue.'';
         $this->DbQuery("UPDATE `chests` SET `hidden`='$sqlValue' WHERE `chest_id`='$chestId'");
 
         $message = $newSide ? clienttranslate('${player_name} hid a revealed chest') :
@@ -1837,7 +1837,7 @@ class Game extends \Table
                 $result['chests']['breachesColumn'][] = ['id' => $id, 'value' => 'Backside'];
             // Location === $currentPlayerId are chests the player claimed
             else if ($details['location'] === $currentPlayerId . '')
-                $result['myChests'][] = ['id' => $id, 'value' => $details['value']];
+                $result['myChests'][] = ['id' => $id, 'value' => $details['value'], 'hidden' => $details['hidden']];
             // Location > 0 are player chests
             else if (intval($details['location']) > 0)
             {
