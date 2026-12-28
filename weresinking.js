@@ -249,11 +249,13 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 this.chestSizeCounters[playerId].setValue(Number(gamedatas.players[playerId].chestSize));
             }
 
-            // Add character sheets for my crew
+            // Add character sheets for my crew such that their order matches the player panel order
+            // (this ensures the order of character sheets matches the order dials are declared in, and the order first mate is passed in)
             this.otherPlayersChests = new Map();
-            for (var player_id in gamedatas.players)
+            for (var player_index in gamedatas.playerorder)
             {
-                if (player_id === gamedatas.currentPlayer + '')
+                let player_id = gamedatas.playerorder[player_index];
+                if (player_id === gamedatas.currentPlayer)
                     continue;
 
                 var color = gamedatas.players[player_id].color;
@@ -274,7 +276,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 
             // Display chests in one of these two places because im getting a race condition between them
             if (gamedatas.otherHands != null)
-                this.displayFinalState(this.gamedatas.otherHands, this.gamedatas.allChests, this.gamedatas.globals.ENEMY_HP >= 0, true);
+                this.displayFinalState(gamedatas.otherHands, gamedatas.allChests, gamedatas.globals.enemyHP == 0, true);
             else if (!this.bga.players.isCurrentPlayerSpectator())
             {
                 this.chests.addCards(gamedatas.chests.breachesColumn);
@@ -1225,11 +1227,16 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
         displayFinalState: function(hands, chests, enemyDefeated, refreshed = false)
         {
             console.log(chests);
+
             // Display Other Players' Hands
             currentPlayer = this.bga.players.getCurrentPlayerId() + '';
             const chestStocks = new Map();
+            
+            if (!this.bga.players.isCurrentPlayerSpectator())
+            {
+                chestStocks.set(currentPlayer, new BgaCards.LineStock(this.chestManager, document.getElementById('otherChestsDiv_'+currentPlayer), {}));
+            }
 
-            chestStocks.set(currentPlayer, new BgaCards.LineStock(this.chestManager, document.getElementById('otherChestsDiv_'+currentPlayer), {}));
             for (let playerId in hands)
             {
                 if (playerId == currentPlayer)
@@ -1389,7 +1396,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             console.log(notif);
     
             // Create a chest for each chest
-            notif.chests.forEach(id => this.chests.addCard({'id': id, 'value': 'Backside'}));
+            notif.chests?.forEach(id => this.chests.addCard({'id': id, 'value': 'Backside'}));
 
             // Adjust water threshold sheet
             switch (notif.thresholdLevel)
@@ -1768,7 +1775,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 
                 case 'chest':
                     this.chests.unselectAll();
-                    this.otherPlayersChests.get(notif.player_id).addCard(notif.chest, {fromStock: this.chests});
+                    this.otherPlayersChests.get(Number(notif.player_id)).addCard(notif.chest, {fromStock: this.chests});
                     this.chestSizeCounters[notif.player_id].incValue(1);
                     break;
             }
@@ -2020,7 +2027,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 
             if (notif.player_id !== this.bga.players.getCurrentPlayerId()+'')
             {
-                let otherPlayerChestStock = this.otherPlayersChests.get(notif.player_id);
+                let otherPlayerChestStock = this.otherPlayersChests.get(Number(notif.player_id));
                 let otherPlayerChests = otherPlayerChestStock.getCards();
 
                 for (var i = 0; i < otherPlayerChests.length; i++)
