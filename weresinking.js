@@ -81,7 +81,6 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             console.log( "Starting game setup" );
             console.log( `Enemy is ${gamedatas.globals.enemy}.`);
             console.log(gamedatas);
-            const playerColor = gamedatas.players[gamedatas.currentPlayer].color;
 
             document.getElementById('game_play_area').insertAdjacentHTML('beforeend', `
             <div id="gameCenter"> 
@@ -140,31 +139,43 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 <b id="sirensScreechDialsLabel">${_('Declared Dials')}</b>
                 <div id="sirensScreechDials"></div>
             </div>
-                <div id="myHandWrapper" class="whiteblock">
-                    <b id="myHandLabel">${_('My hand')}</b>
-                    <div id="myHand"></div>
-                    <div id="otherChestsDiv_${gamedatas.currentPlayer}" class="revealedChests"></div>
-                </div>
+            <div id="myHandWrapper"></div>
             <div id="otherHands"></div>
-            <div id="myCharacterWrapper" class="whiteblock">
-                <b id="myCharacterLabel">${_('My character')}</b>
-                <div id="myCharacterItemsWrapper" class="flexRow">
-                    <div id="myCharacter" class="sheet characterSheet actionSide" data-color="${playerColor}"></div>
-                    <div id="myChests"></div>
-                </div>
-            </div>
+            <div id="myCharacterWrapper"></div>
             <div id="myCrewWrapper" class="whiteblock">
                 <b id="myCrewLabel">${_('My crew')}</b>
                 <div id="myCrew" class="flexRow"></div>
             </div>
             `);
 
+            // Everything that a player can see that a spectator shouldnt have access to
+            if (!this.bga.players.isCurrentPlayerSpectator())
+            {
+                const myHandDiv = document.getElementById('myHandWrapper'); 
+                dojo.addClass(myHandDiv, 'whiteblock');
+                myHandDiv.innerHTML = `
+                    <b id="myHandLabel">${_('My hand')}</b>
+                    <div id="myHand"></div>
+                    <div id="otherChestsDiv_${gamedatas.currentPlayer}" class="revealedChests"></div>`;
+
+                const playerColor = gamedatas.players[gamedatas.currentPlayer].color;
+                const myCharacterDiv = document.getElementById('myCharacterWrapper');
+                dojo.addClass(myCharacterDiv, 'whiteblock');
+                myCharacterDiv.innerHTML = `
+                    <b id="myCharacterLabel">${_('My character')}</b>
+                    <div id="myCharacterItemsWrapper" class="flexRow">
+                        <div id="myCharacter" class="sheet characterSheet actionSide" data-color="${playerColor}"></div>
+                        <div id="myChests"></div>
+                    </div>`;
+            }
+
             // Adds the special location if we are playing the shark or skullsairs
             // (Yes this feels slightly out of place, but it has to be before setupCards call because it attaches a bga-cards object to the div)
             if (gamedatas.globals.hasOwnProperty('specialLocation'))
                 dojo.create('div', {'id': 'specialLocation', 'class': 'card ' + gamedatas.globals.enemy + ' front'}, 'enemySheetWrapper');
 
-            // Essential Setup: Managers, cards, dice: ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ // create the animation manager, and bind it to the `game.bgaAnimationsActive()` function
+            // Essential Setup: Managers, cards, dice: ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ 
+            // create the animation manager, and bind it to the `game.bgaAnimationsActive()` function
             this.animationManager = new BgaAnimations.Manager({
                 animationsActive: () => this.bga.gameui.bgaAnimationsActive(),
             });
@@ -191,29 +202,6 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             if (gamedatas.globals.hasOwnProperty('screech') && gamedatas.globals.screech && gamedatas.gamestate.id <= gamedatas.constants.STATE_DECLARE_DIAL)
                 this.addScreechEffect();
 
-            // Place the Duties Checklist in my character panel iff i am first mate
-            if (gamedatas.currentPlayer === gamedatas.globals.firstMate)
-                dojo.create("div", {class: "dutiesChecklist"}, "myCharacterItemsWrapper");
-
-            // Place dials if necessary (handling the special case of the screech of course)
-            for (let i = 0; i < gamedatas.dials.length; i++)
-            {
-                var parentElement = (gamedatas.globals.hasOwnProperty('screech') && gamedatas.globals.screech) ? 'sirensScreechDials' : '';
-                var dial = gamedatas.dials[i];
-                if (dial['dial_location'] !== 'player')
-                {
-                    if (gamedatas.gamestate.id > gamedatas.constants.STATE_DECLARE_DIAL)
-                        parentElement = this.actionToColumn(dial['dial_value']) + 'Dials';
-                    else if (parentElement === '')
-                        parentElement = this.actionToColumn(dial['dial_location']) + 'Dials';
-                }
-                else if (dial['id'] === (gamedatas.currentPlayer + ''))
-                    parentElement = 'myCharacterItemsWrapper';
-                else
-                    continue; // For spectators when no dial should be displayed before they are declared
-                dojo.create("div", {id: `dial_${dial['id']}`, class: "dial", 'data-value': dial['dial_value'], 'data-color': gamedatas.players[dial['id']].color}, parentElement);
-            }
-            
             // Player Panels!
             for (var playerId in gamedatas.players)
             {
@@ -261,11 +249,13 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 this.chestSizeCounters[playerId].setValue(Number(gamedatas.players[playerId].chestSize));
             }
 
-            // Add character sheets for my crew
+            // Add character sheets for my crew such that their order matches the player panel order
+            // (this ensures the order of character sheets matches the order dials are declared in, and the order first mate is passed in)
             this.otherPlayersChests = new Map();
-            for (var player_id in gamedatas.players)
+            for (var player_index in gamedatas.playerorder)
             {
-                if (player_id === gamedatas.currentPlayer + '')
+                let player_id = gamedatas.playerorder[player_index];
+                if (player_id === gamedatas.currentPlayer)
                     continue;
 
                 var color = gamedatas.players[player_id].color;
@@ -286,8 +276,8 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 
             // Display chests in one of these two places because im getting a race condition between them
             if (gamedatas.otherHands != null)
-                this.displayFinalState(this.gamedatas.otherHands, this.gamedatas.allChests, this.gamedatas.globals.ENEMY_HP >= 0, true);
-            else
+                this.displayFinalState(gamedatas.otherHands, gamedatas.allChests, gamedatas.globals.enemyHP == 0, true);
+            else if (!this.bga.players.isCurrentPlayerSpectator())
             {
                 this.chests.addCards(gamedatas.chests.breachesColumn);
                 this.myChests.addCards(gamedatas.myChests).then(() => {
@@ -299,6 +289,33 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     }
                 });
             }
+            
+            // Place dials if necessary (handling the special case of the screech of course)
+            for (let i = 0; i < gamedatas.dials.length; i++)
+            {
+                var parentElement = (gamedatas.globals.hasOwnProperty('screech') && gamedatas.globals.screech) ? 'sirensScreechDials' : '';
+                var dial = gamedatas.dials[i];
+                if (dial['dial_location'] !== 'player')
+                {
+                    if (gamedatas.gamestate.id > gamedatas.constants.STATE_DECLARE_DIAL)
+                        parentElement = this.actionToColumn(dial['dial_value']) + 'Dials';
+                    else if (parentElement === '')
+                        parentElement = this.actionToColumn(dial['dial_location']) + 'Dials';
+                }
+                else if (dial['id'] === (gamedatas.currentPlayer + ''))
+                    parentElement = 'myCharacterItemsWrapper';
+                else
+                    parentElement = 'otherPlayer_' + dial['id'];
+                dojo.create("div", {id: `dial_${dial['id']}`, class: "dial", 'data-value': dial['dial_value'], 'data-color': gamedatas.players[dial['id']].color}, parentElement);
+            }
+            
+            // Place the Duties Checklist next to the correct character sheet
+            if (gamedatas.currentPlayer === gamedatas.globals.firstMate)
+                dojo.create("div", {id: "dutiesChecklist", class: "dutiesChecklist"}, "myCharacterItemsWrapper");
+            else
+                dojo.create("div", {id: "dutiesChecklist", class: "dutiesChecklist"}, "otherPlayer_"+gamedatas.globals.firstMate);
+
+            
 
 //            if (gamedatas.endScores != null)
 //            {
@@ -446,15 +463,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             this.waterColumn.onCardCountChange = (cardCount) => {dojo.style('waterColumn', 'height', `${this.calculateStockHeight(cardCount, this.smallCardGap)}px`)};
             this.treasureColumn = this.setupColumnStock('treasureColumn', null, this.waterManager);
             this.treasureColumn.onCardCountChange = (cardCount) => {dojo.style('treasureColumn', 'height', `${this.calculateStockHeight(cardCount, this.smallCardGap)}px`)};
-        
-            const playerHandStock = BgaCards.LineStock;
-            this.playerHand = new playerHandStock(this.waterManager, document.getElementById('myHand'), {
-                autoPlace: card => card.location === 'hand' && card.location_arg === this.player_id,
-                //fanShaped: true,
-            });
-///* FLAG */    this.playerHand.onCardClick = (card) => {this.onCardClick('myHand', card);};
-            this.playerHand.onSelectionChange = (selection, lastChange) => this.updatePageTitle();
-
+            
             //this.cannonsDeck = this.setupDeck('cannonDrawPile', this.cannonManager, 1);   
             this.bustedCannons = this.setupColumnStock('breachesColumn', 'bustedCannons', this.cannonsManager, this.bigCardGap);
             this.bustedCannons.setSort((a, b) => a.type - b.type);
@@ -494,25 +503,6 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     dojo.style('chests', 'display', `flex`);
             };
 
-            this.myChests = new BgaCards.LineStock(this.chestManager, document.getElementById('myChests'), {
-                center: true,
-                direction: 'column',
-                gap: '10px',
-            });
-            this.myChests.onCardClick = (chest) => {
-                if (this.clientStateArgs?.chest?.id == chest.id)
-                {
-                    this.bga.states.restoreServerGameState();
-                    delete this.clientStateArgs.chest;
-                }
-                else
-                {
-                    this.clientStateArgs.chest = chest;
-                    this.setClientState('client_chestSelected');
-                }
-            };
-
-
             // Set it up so you cannot select a cannon and breach at the same time
             this.resetBreachesSelection();
             this.bustedCannons.onSelectionChange = (selection, lastChanged) => {
@@ -546,12 +536,46 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 
             this.populateStock(this.waterColumn, gamedatas.waterColumn);
             this.populateStock(this.treasureColumn, gamedatas.treasureColumn);
-            this.populateStock(this.playerHand, gamedatas.hand);
 
             this.populateStock(this.bustedCannons, gamedatas.bustedCannons);
             this.populateStock(this.operationalCannons, gamedatas.operationalCannons);
 
             this.populateStock(this.breaches, gamedatas.breaches);
+
+            // Current player is a player (not a spectator)
+            if (!this.bga.players.isCurrentPlayerSpectator())
+            {
+                // Player Hand
+                const playerHandStock = BgaCards.LineStock;
+                this.playerHand = new playerHandStock(this.waterManager, document.getElementById('myHand'), {
+                    autoPlace: card => card.location === 'hand' && card.location_arg === this.player_id,
+                    //fanShaped: true,
+                });
+                this.populateStock(this.playerHand, gamedatas.hand);
+    ///* FLAG */    this.playerHand.onCardClick = (card) => {this.onCardClick('myHand', card);};
+                
+                // Players Chests
+                this.myChests = new BgaCards.LineStock(this.chestManager, document.getElementById('myChests'), {
+                    center: true,
+                    direction: 'column',
+                    gap: '10px',
+                });
+                this.myChests.onCardClick = (chest) => {
+                    if (this.clientStateArgs?.chest?.id == chest.id)
+                    {
+                        this.bga.states.restoreServerGameState();
+                        delete this.clientStateArgs.chest;
+                    }
+                    else
+                    {
+                        this.clientStateArgs.chest = chest;
+                        this.setClientState('client_chestSelected');
+                    }
+                };
+
+
+               this.playerHand.onSelectionChange = (selection, lastChange) => this.updatePageTitle();
+            }
         },
         
         setupColumnStock: function(column, divId = null, manager, gap = this.smallCardGap)
@@ -678,6 +702,10 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
         //
         onEnteringState: function(stateName, args)
         {
+            // Spectators shouldnt need any of these things
+            if (this.bga.players.isCurrentPlayerSpectator())
+                return;
+
             if (this.isCurrentPlayerActive())
             {
                 switch(stateName)
@@ -826,6 +854,10 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
         //
         onLeavingState: function( stateName )
         {
+            // Spectators shouldnt need any of this
+            if (this.bga.players.isCurrentPlayerSpectator())
+                return;
+
             console.log( 'Leaving state: '+stateName );
             
             switch(stateName)
@@ -857,28 +889,6 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     }
                     break;
 
-                // Reset dials for a new round (now in checkForBreaches since there is no upkeep state)
-                case 'checkForBreaches':
-                    var dialId = `dial_${this.player_id}`;
-                    var currentPlayersValue = null; 
-                    for (var dial in this.gamedatas.dials)
-                    {
-                        if (this.gamedatas.dials[dial].id === this.player_id + '')
-                        {
-                            currentPlayersValue = this.gamedatas.dials[dial].dial_value;
-                            break;
-                        }
-                    }
-
-                    dojo.query('.dial').forEach(dojo.destroy);
-                    dojo.create('div', {
-                        'id': dialId, 
-                        'class': 'dial',
-                        'data-value': currentPlayersValue, 
-                        'data-color': this.gamedatas.players[this.player_id].color,
-                    }, 'myCharacterItemsWrapper');
-                    break;
-
                 case 'client_chestSelected':
                     this.myChests.setSelectionMode('none');
                     break;
@@ -900,6 +910,10 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
         //      
         onUpdateActionButtons: function( stateName, args )
         {
+            // Spectators shouldnt need any of this
+            if (this.bga.players.isCurrentPlayerSpectator())
+                return;
+
             console.log( 'onUpdateActionButtons: '+stateName, args );
                       
             if( this.isCurrentPlayerActive() )
@@ -1018,10 +1032,10 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     this.statusBar.addActionButton(_('Discard'), () => {
                         this.bga.actions.performAction('actDiscard', {cardId: this.playerHand.getSelection()[0].id});
                         this.playerHand.setSelectionMode('none');
-                    }, {color: 'primary', disabled: this.playerHand.getSelection().length == 0});
+                    }, {color: 'primary', disabled: this.playerHand?.getSelection()?.length == 0});
             }
         
-            if (!this.myChests.isEmpty())
+            if (!this.myChests?.isEmpty() == true)
             {
                 switch (stateName)
                 {
@@ -1056,7 +1070,10 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                             '2Rerolls': _('Play Chest: Two Blank Cannon Die Rerolls')
                         };
                         let chestMap = {'ExtraCannon': true, 'Upgrade': true, '1Reroll': true, '2Rerolls': true};
-                        let chests = this.myChests.getCards();
+                        let chests = this.myChests?.getCards();
+                        if (chests == null)
+                            break;
+
                         chests.forEach((chest) => {
                             if (playableChests[chest.value] != undefined && chestMap[chest.value])
                             {
@@ -1210,11 +1227,16 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
         displayFinalState: function(hands, chests, enemyDefeated, refreshed = false)
         {
             console.log(chests);
+
             // Display Other Players' Hands
             currentPlayer = this.bga.players.getCurrentPlayerId() + '';
             const chestStocks = new Map();
+            
+            if (!this.bga.players.isCurrentPlayerSpectator())
+            {
+                chestStocks.set(currentPlayer, new BgaCards.LineStock(this.chestManager, document.getElementById('otherChestsDiv_'+currentPlayer), {}));
+            }
 
-            chestStocks.set(currentPlayer, new BgaCards.LineStock(this.chestManager, document.getElementById('otherChestsDiv_'+currentPlayer), {}));
             for (let playerId in hands)
             {
                 if (playerId == currentPlayer)
@@ -1374,7 +1396,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             console.log(notif);
     
             // Create a chest for each chest
-            notif.chests.forEach(id => this.chests.addCard({'id': id, 'value': 'Backside'}));
+            notif.chests?.forEach(id => this.chests.addCard({'id': id, 'value': 'Backside'}));
 
             // Adjust water threshold sheet
             switch (notif.thresholdLevel)
@@ -1540,20 +1562,23 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
         
             // If the player who declared is not the current player we create a dial above their player panel
             var dialElement = document.getElementById(dialId);
-            if (this.player_id != notif.player_id)
-            {
-                var playerPanel = this.getPlayerPanelElement(notif.player_id);
-                dialElement = dojo.create('div', {
-                    'id': dialId, 
-                    'class': 'dial',
-                    'data-value': 'backside', 
-                    'data-color': color,
-                }, playerPanel);
-            }
-            else
+            if (this.player_id == notif.player_id)
                 dojo.attr(dialElement, 'data-value', 'backside');
-            
 
+////          Code for making the declared dial come from the player panel
+//            if (this.player_id != notif.player_id)
+//            {
+//                var playerPanel = this.getPlayerPanelElement(notif.player_id);
+//                dialElement = dojo.create('div', {
+//                    'id': dialId, 
+//                    'class': 'dial',
+//                    'data-value': 'backside', 
+//                    'data-color': color,
+//                }, playerPanel);
+//            }
+//            else
+//                dojo.attr(dialElement, 'data-value', 'backside');
+            
             await this.animationManager.slideAndAttach(dialElement, targetLocationElement);
 
             // Correct whitespace
@@ -1750,7 +1775,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 
                 case 'chest':
                     this.chests.unselectAll();
-                    this.otherPlayersChests.get(notif.player_id).addCard(notif.chest, {fromStock: this.chests});
+                    this.otherPlayersChests.get(Number(notif.player_id)).addCard(notif.chest, {fromStock: this.chests});
                     this.chestSizeCounters[notif.player_id].incValue(1);
                     break;
             }
@@ -1985,11 +2010,13 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     break;
             }
                 
-            if (notif.player_id == this.bga.players.getCurrentPlayerId()) 
+            if (notif.player_id == this.bga.players.getCurrentPlayerId()+'')
             {
                 this.myChests.removeCard(notif.chest, {fadeOut: true});
                 this.clientStateArgs = {};
             }
+            else
+                this.otherPlayersChests.get(Number(notif.player_id)).removeCard(notif.chest, {fadeOut: true});
 
             this.chestSizeCounters[notif.player_id].incValue(-1);
             this.updatePageTitle();
@@ -2002,7 +2029,7 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
 
             if (notif.player_id !== this.bga.players.getCurrentPlayerId()+'')
             {
-                let otherPlayerChestStock = this.otherPlayersChests.get(notif.player_id);
+                let otherPlayerChestStock = this.otherPlayersChests.get(Number(notif.player_id));
                 let otherPlayerChests = otherPlayerChestStock.getCards();
 
                 for (var i = 0; i < otherPlayerChests.length; i++)
@@ -2026,6 +2053,24 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 let chestVisibilityElement = dojo.query("> .myChestVisibility", chestElement)[0];
                 dojo.attr(chestVisibilityElement, 'data-chest-hidden', notif.chest.hidden);
             }
+        },
+
+        notif_roundUpkeep: function(notif)
+        {
+            // Reset dials for a new round 
+            for (var i = 0; i < this.gamedatas.dials.length; i++)
+            {
+                const dial = this.gamedatas.dials[i];
+                const dialElement = document.getElementById('dial_'+dial.id);
+                const target = (dial.id == this.bga.players.getCurrentPlayerId()+'') ? 'myCharacterItemsWrapper' : 'otherPlayer_' + dial.id;
+                if (target[0] == 'o')
+                    dojo.attr(dialElement, 'data-value', 'backside');
+                this.animationManager.slideAndAttach(dialElement, document.getElementById(target));
+            }
+    
+            // Place the First Mate token next to the new first mate
+            const target = (notif.firstMate == this.bga.players.getCurrentPlayerId()+'') ? 'myCharacterItemsWrapper' : 'otherPlayer_' + notif.firstMate;
+            this.animationManager.slideAndAttach(document.getElementById('dutiesChecklist'), document.getElementById(target));
         },
 
         notif_endScores: function(notif)

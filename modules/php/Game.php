@@ -521,22 +521,27 @@ class Game extends \Table
             $newFirstMateIndex++; // Adjust for player_no and custom_order being 1 indexed instead of 0 indexed
             for ($i = 1; $i <= count($playerInfo); $i++)
                 $updateString .= "WHEN $i THEN " . ($i - $newFirstMateIndex + 60) % count($playerInfo) + 1 . ' '; 
+
             //  The + 60 is to avoid the negative domain of %, LCM({3,4,5,6}) = 60. Really it could have been any multiple of current player count
-                $this->DbQuery("UPDATE `player` SET `custom_order` = CASE `player_no` $updateString END");
+            $this->DbQuery("UPDATE `player` SET `custom_order` = CASE `player_no` $updateString END");
 
-                // Reset globals for a new round
-                $this->DbQuery("UPDATE `player` SET `dial_location` = 'player'");
-                $this->globals->set('PREVIOUS_PLAYER', 'none');
-                $this->globals->set('FLAG', true);
-                $this->globals->set('COUNTER', 0);
-                $this->globals->set('LIST', []);
+            // Reset globals for a new round
+            $this->DbQuery("UPDATE `player` SET `dial_location` = 'player'");
+            $this->globals->set('PREVIOUS_PLAYER', 'none');
+            $this->globals->set('FLAG', true);
+            $this->globals->set('COUNTER', 0);
+            $this->globals->set('LIST', []);
 
-                // Resetting enemy effects
-                $this->globals->set('KRAKEN_ANGERED', 0);
-                $this->globals->set('SHARK_CHOMP_CHOMP', 0);
-                $this->globals->set('SHARK_SUBMERGED', 0);
-                $this->globals->set('SIRENS_TEMPTING_TUNE', 0);
-                $this->globals->set('SIRENS_SCREECH', false);
+            // Resetting enemy effects
+            $this->globals->set('KRAKEN_ANGERED', 0);
+            $this->globals->set('SHARK_CHOMP_CHOMP', 0);
+            $this->globals->set('SHARK_SUBMERGED', 0);
+            $this->globals->set('SIRENS_TEMPTING_TUNE', 0);
+            $this->globals->set('SIRENS_SCREECH', false);
+
+            $this->notify->all('roundUpkeep', '', array(
+                'firstMate' => $newFirstMate,
+            ));
         }
 
 
@@ -1230,9 +1235,7 @@ class Game extends \Table
     {
         // Check that it is possible to play this chest
         $playerId = $this->getCurrentPlayerId();
-        if ($this->isSpectator())
-            throw new UserException("Spectators cannot perform this action");
-        $chest = $this->getNonEmptyObjectFromDB("SELECT `location`, `value` FROM `chests` WHERE `chest_id`='$chestId'");
+        $chest = $this->getNonEmptyObjectFromDB("SELECT `chest_id` id, `location`, `value` FROM `chests` WHERE `chest_id`='$chestId'");
         if ($chest['location'] !== $playerId)
             throw new UserException("You cannot play a chest you don't have");
 
@@ -1687,7 +1690,7 @@ class Game extends \Table
 
         // Get information about players.
         // NOTE: you can retrieve some extra field you added for "player" table in `dbmodel.sql` if you need it.
-        $result['players'] = $this->getCollectionFromDb('SELECT `player_id` `id`, `player_score` `score`, `player_color` `color` FROM `player`');
+        $result['players'] = $this->getCollectionFromDb('SELECT `player_id` `id`, `player_score` `score`, `player_color` `color` FROM `player` ORDER BY `custom_order`');
 
         // Hand size and chest size for player panels...
         $chestCounts = $this->getDoubleKeyCollectionFromDB("SELECT `location`, `chest_id` FROM `chests`");
