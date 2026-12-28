@@ -139,9 +139,9 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 <b id="sirensScreechDialsLabel">${_('Declared Dials')}</b>
                 <div id="sirensScreechDials"></div>
             </div>
-            <div id="myHandWrapper" class="whiteblock"></div>
+            <div id="myHandWrapper"></div>
             <div id="otherHands"></div>
-            <div id="myCharacterWrapper" class="whiteblock"></div>
+            <div id="myCharacterWrapper"></div>
             <div id="myCrewWrapper" class="whiteblock">
                 <b id="myCrewLabel">${_('My crew')}</b>
                 <div id="myCrew" class="flexRow"></div>
@@ -151,13 +151,17 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             // Everything that a player can see that a spectator shouldnt have access to
             if (!this.bga.players.isCurrentPlayerSpectator())
             {
-                document.getElementById('myHandWrapper').innerHTML = `
+                const myHandDiv = document.getElementById('myHandWrapper'); 
+                dojo.addClass(myHandDiv, 'whiteblock');
+                myHandDiv.innerHTML = `
                     <b id="myHandLabel">${_('My hand')}</b>
                     <div id="myHand"></div>
                     <div id="otherChestsDiv_${gamedatas.currentPlayer}" class="revealedChests"></div>`;
 
                 const playerColor = gamedatas.players[gamedatas.currentPlayer].color;
-                document.getElementById('myCharacterWrapper').innerHTML = `
+                const myCharacterDiv = document.getElementById('myCharacterWrapper');
+                dojo.addClass(myCharacterDiv, 'whiteblock');
+                myCharacterDiv.innerHTML = `
                     <b id="myCharacterLabel">${_('My character')}</b>
                     <div id="myCharacterItemsWrapper" class="flexRow">
                         <div id="myCharacter" class="sheet characterSheet actionSide" data-color="${playerColor}"></div>
@@ -170,7 +174,8 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             if (gamedatas.globals.hasOwnProperty('specialLocation'))
                 dojo.create('div', {'id': 'specialLocation', 'class': 'card ' + gamedatas.globals.enemy + ' front'}, 'enemySheetWrapper');
 
-            // Essential Setup: Managers, cards, dice: ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ // create the animation manager, and bind it to the `game.bgaAnimationsActive()` function
+            // Essential Setup: Managers, cards, dice: ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ 
+            // create the animation manager, and bind it to the `game.bgaAnimationsActive()` function
             this.animationManager = new BgaAnimations.Manager({
                 animationsActive: () => this.bga.gameui.bgaAnimationsActive(),
             });
@@ -197,29 +202,6 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
             if (gamedatas.globals.hasOwnProperty('screech') && gamedatas.globals.screech && gamedatas.gamestate.id <= gamedatas.constants.STATE_DECLARE_DIAL)
                 this.addScreechEffect();
 
-            // Place the Duties Checklist in my character panel iff i am first mate
-            if (gamedatas.currentPlayer === gamedatas.globals.firstMate)
-                dojo.create("div", {class: "dutiesChecklist"}, "myCharacterItemsWrapper");
-
-            // Place dials if necessary (handling the special case of the screech of course)
-            for (let i = 0; i < gamedatas.dials.length; i++)
-            {
-                var parentElement = (gamedatas.globals.hasOwnProperty('screech') && gamedatas.globals.screech) ? 'sirensScreechDials' : '';
-                var dial = gamedatas.dials[i];
-                if (dial['dial_location'] !== 'player')
-                {
-                    if (gamedatas.gamestate.id > gamedatas.constants.STATE_DECLARE_DIAL)
-                        parentElement = this.actionToColumn(dial['dial_value']) + 'Dials';
-                    else if (parentElement === '')
-                        parentElement = this.actionToColumn(dial['dial_location']) + 'Dials';
-                }
-                else if (dial['id'] === (gamedatas.currentPlayer + ''))
-                    parentElement = 'myCharacterItemsWrapper';
-                else
-                    continue; // For spectators when no dial should be displayed before they are declared
-                dojo.create("div", {id: `dial_${dial['id']}`, class: "dial", 'data-value': dial['dial_value'], 'data-color': gamedatas.players[dial['id']].color}, parentElement);
-            }
-            
             // Player Panels!
             for (var playerId in gamedatas.players)
             {
@@ -305,6 +287,33 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     }
                 });
             }
+            
+            // Place dials if necessary (handling the special case of the screech of course)
+            for (let i = 0; i < gamedatas.dials.length; i++)
+            {
+                var parentElement = (gamedatas.globals.hasOwnProperty('screech') && gamedatas.globals.screech) ? 'sirensScreechDials' : '';
+                var dial = gamedatas.dials[i];
+                if (dial['dial_location'] !== 'player')
+                {
+                    if (gamedatas.gamestate.id > gamedatas.constants.STATE_DECLARE_DIAL)
+                        parentElement = this.actionToColumn(dial['dial_value']) + 'Dials';
+                    else if (parentElement === '')
+                        parentElement = this.actionToColumn(dial['dial_location']) + 'Dials';
+                }
+                else if (dial['id'] === (gamedatas.currentPlayer + ''))
+                    parentElement = 'myCharacterItemsWrapper';
+                else
+                    parentElement = 'otherPlayer_' + dial['id'];
+                dojo.create("div", {id: `dial_${dial['id']}`, class: "dial", 'data-value': dial['dial_value'], 'data-color': gamedatas.players[dial['id']].color}, parentElement);
+            }
+            
+            // Place the Duties Checklist next to the correct character sheet
+            if (gamedatas.currentPlayer === gamedatas.globals.firstMate)
+                dojo.create("div", {id: "dutiesChecklist", class: "dutiesChecklist"}, "myCharacterItemsWrapper");
+            else
+                dojo.create("div", {id: "dutiesChecklist", class: "dutiesChecklist"}, "otherPlayer_"+gamedatas.globals.firstMate);
+
+            
 
 //            if (gamedatas.endScores != null)
 //            {
@@ -878,28 +887,6 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     }
                     break;
 
-                // Reset dials for a new round (now in checkForBreaches since there is no upkeep state)
-                case 'checkForBreaches':
-                    var dialId = `dial_${this.player_id}`;
-                    var currentPlayersValue = null; 
-                    for (var dial in this.gamedatas.dials)
-                    {
-                        if (this.gamedatas.dials[dial].id === this.player_id + '')
-                        {
-                            currentPlayersValue = this.gamedatas.dials[dial].dial_value;
-                            break;
-                        }
-                    }
-
-                    dojo.query('.dial').forEach(dojo.destroy);
-                    dojo.create('div', {
-                        'id': dialId, 
-                        'class': 'dial',
-                        'data-value': currentPlayersValue, 
-                        'data-color': this.gamedatas.players[this.player_id].color,
-                    }, 'myCharacterItemsWrapper');
-                    break;
-
                 case 'client_chestSelected':
                     this.myChests.setSelectionMode('none');
                     break;
@@ -1043,10 +1030,10 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     this.statusBar.addActionButton(_('Discard'), () => {
                         this.bga.actions.performAction('actDiscard', {cardId: this.playerHand.getSelection()[0].id});
                         this.playerHand.setSelectionMode('none');
-                    }, {color: 'primary', disabled: this.playerHand.getSelection().length == 0});
+                    }, {color: 'primary', disabled: this.playerHand?.getSelection()?.length == 0});
             }
         
-            if (!this.myChests.isEmpty())
+            if (!this.myChests?.isEmpty() == true)
             {
                 switch (stateName)
                 {
@@ -1081,7 +1068,10 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                             '2Rerolls': _('Play Chest: Two Blank Cannon Die Rerolls')
                         };
                         let chestMap = {'ExtraCannon': true, 'Upgrade': true, '1Reroll': true, '2Rerolls': true};
-                        let chests = this.myChests.getCards();
+                        let chests = this.myChests?.getCards();
+                        if (chests == null)
+                            break;
+
                         chests.forEach((chest) => {
                             if (playableChests[chest.value] != undefined && chestMap[chest.value])
                             {
@@ -1565,20 +1555,23 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
         
             // If the player who declared is not the current player we create a dial above their player panel
             var dialElement = document.getElementById(dialId);
-            if (this.player_id != notif.player_id)
-            {
-                var playerPanel = this.getPlayerPanelElement(notif.player_id);
-                dialElement = dojo.create('div', {
-                    'id': dialId, 
-                    'class': 'dial',
-                    'data-value': 'backside', 
-                    'data-color': color,
-                }, playerPanel);
-            }
-            else
+            if (this.player_id == notif.player_id)
                 dojo.attr(dialElement, 'data-value', 'backside');
-            
 
+////          Code for making the declared dial come from the player panel
+//            if (this.player_id != notif.player_id)
+//            {
+//                var playerPanel = this.getPlayerPanelElement(notif.player_id);
+//                dialElement = dojo.create('div', {
+//                    'id': dialId, 
+//                    'class': 'dial',
+//                    'data-value': 'backside', 
+//                    'data-color': color,
+//                }, playerPanel);
+//            }
+//            else
+//                dojo.attr(dialElement, 'data-value', 'backside');
+            
             await this.animationManager.slideAndAttach(dialElement, targetLocationElement);
 
             // Correct whitespace
@@ -2051,6 +2044,24 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                 let chestVisibilityElement = dojo.query("> .myChestVisibility", chestElement)[0];
                 dojo.attr(chestVisibilityElement, 'data-chest-hidden', notif.chest.hidden);
             }
+        },
+
+        notif_roundUpkeep: function(notif)
+        {
+            // Reset dials for a new round 
+            for (var i = 0; i < this.gamedatas.dials.length; i++)
+            {
+                const dial = this.gamedatas.dials[i];
+                const dialElement = document.getElementById('dial_'+dial.id);
+                const target = (dial.id == this.bga.players.getCurrentPlayerId()+'') ? 'myCharacterItemsWrapper' : 'otherPlayer_' + dial.id;
+                if (target[0] == 'o')
+                    dojo.attr(dialElement, 'data-value', 'backside');
+                this.animationManager.slideAndAttach(dialElement, document.getElementById(target));
+            }
+    
+            // Place the First Mate token next to the new first mate
+            const target = (notif.firstMate == this.bga.players.getCurrentPlayerId()+'') ? 'myCharacterItemsWrapper' : 'otherPlayer_' + notif.firstMate;
+            this.animationManager.slideAndAttach(document.getElementById('dutiesChecklist'), document.getElementById(target));
         },
 
         notif_endScores: function(notif)
