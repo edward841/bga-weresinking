@@ -2010,11 +2010,13 @@ function (dojo, declare, gamegui, counter, stock, BgaAnimations, BgaCards, BgaDi
                     break;
             }
                 
-            if (notif.player_id == this.bga.players.getCurrentPlayerId()) 
+            if (notif.player_id == this.bga.players.getCurrentPlayerId()+'')
             {
                 this.myChests.removeCard(notif.chest, {fadeOut: true});
                 this.clientStateArgs = {};
             }
+            else
+                this.otherPlayersChests.get(Number(notif.player_id)).removeCard(notif.chest, {fadeOut: true});
 
             this.chestSizeCounters[notif.player_id].incValue(-1);
             this.updatePageTitle();

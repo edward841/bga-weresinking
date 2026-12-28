@@ -1235,9 +1235,7 @@ class Game extends \Table
     {
         // Check that it is possible to play this chest
         $playerId = $this->getCurrentPlayerId();
-        if ($this->isSpectator())
-            throw new UserException("Spectators cannot perform this action");
-        $chest = $this->getNonEmptyObjectFromDB("SELECT `location`, `value` FROM `chests` WHERE `chest_id`='$chestId'");
+        $chest = $this->getNonEmptyObjectFromDB("SELECT `chest_id` id, `location`, `value` FROM `chests` WHERE `chest_id`='$chestId'");
         if ($chest['location'] !== $playerId)
             throw new UserException("You cannot play a chest you don't have");
 
