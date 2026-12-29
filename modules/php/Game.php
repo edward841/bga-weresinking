@@ -292,6 +292,7 @@ class Game extends \Table
         {
             if ($details['dial_location'] === 'player')
             {
+                $this->giveExtraTime($playerId);
                 $this->gamestate->changeActivePlayer($playerId);
                 $readyForNextStep = false;
                 break;
@@ -359,6 +360,7 @@ class Game extends \Table
 
         if ($nextPlayer > 0)
         {
+            $this->giveExtraTime($nextPlayer);
             $nextAction = $this->getUniqueValueFromDB("SELECT `dial_value` FROM `player` WHERE `player_id`='$nextPlayer'");
 
             // Reset the LIST if we are done with patching and doing something else
