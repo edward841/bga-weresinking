@@ -1639,9 +1639,12 @@ class Game extends \Table
      */
     public function getGameProgression()
     {
-        // TODO: compute and return the game progression
+        // How close the enemy is to being defeated vs how close the ship is to sinking
+        $enemyDefeatedProgress = (6 - $this->globals->get('ENEMY_HP')) / 6 * 100;
+        $shipSankProgress = ($this->globals->get('THRESHOLD_LEVEL') - 1) / 4 * 100;
 
-        return 0;
+        // Report whichever end condition is closer (greater value)
+        return round(max($enemyDefeatedProgress, $shipSankProgress));
     }
 
     /**

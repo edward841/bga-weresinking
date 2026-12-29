@@ -110,6 +110,7 @@ $machinestates = [
         'description' => '',
         'type' => 'game',
         'action' => 'stDealWaterAndTreasure',
+        'updateGameProgression' => true,
         'transitions' => ['' => STATE_ROLL_ENEMY_DICE],
     ),
 
@@ -160,6 +161,7 @@ $machinestates = [
         'description' => '',
         'type' => 'game',
         'action' => 'stBrain',
+        'updateGameProgression' => true,
         'transitions' => [
             'bucket' => STATE_RESOLVE_BUCKET,
             'plunder' => STATE_RESOLVE_PLUNDER,
@@ -207,6 +209,7 @@ $machinestates = [
         'type' => 'activeplayer',
         'possibleactions' => ['actFire', 'actShootYeTreasure', 'actDraw', 'actDrawMultiple', 'actPass'],
         'args' => 'argResolveFire',
+        'updateGameProgression' => true,
         'transitions' => ['next' => STATE_PLAY_CARD_HELPER, 'again' => STATE_RESOLVE_FIRE, 'endGame' => STATE_END_GAME_SCORING],
     ),
 
