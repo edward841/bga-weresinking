@@ -52,9 +52,9 @@
 use Bga\GameFramework\StateType;
 
 // Constants for state ids:
-if (!defined('STATE_END_GAME'))
+if (!defined('STATE_BRAIN'))
 {
-    define('STATE_START_GAME', 1);
+    //define('STATE_START_GAME', 1);
 
     define('STATE_CHECK_FOR_BREACHES', 11);
     define('STATE_CHECK_WATER_THRESHOLD', 12);
@@ -75,20 +75,12 @@ if (!defined('STATE_END_GAME'))
     define('STATE_PLAY_CARD', 50);
 
     define('STATE_END_GAME_SCORING', 98);
-    define('STATE_END_GAME', 99);
+    //define('STATE_END_GAME', 99);
 }
 
 $machinestates = [
 
-    // The initial state. Please do not modify.
-    STATE_START_GAME => array(
-        "name" => "gameSetup",
-        "description" => "",
-        "type" => "manager",
-        "action" => "stGameSetup",
-        "transitions" => ["" => STATE_CHECK_FOR_BREACHES],
-    ),
-
+    // The initial state
     STATE_CHECK_FOR_BREACHES => array(
         'name' => 'checkForBreaches',
         'description' => '',
@@ -240,16 +232,6 @@ $machinestates = [
 //      'action' => 'stEndGameScoring',
 //      'transitions' => ['gameEnd' => STATE_END_GAME],
 //  ),
-
-    // Final state.
-    // Please do not modify (and do not overload action/args methods).
-    STATE_END_GAME => [
-        "name" => "gameEnd",
-        "description" => clienttranslate("End of game"),
-        "type" => "manager",
-        "action" => "stGameEnd",
-        "args" => "argGameEnd"
-    ],
 
 ];
 

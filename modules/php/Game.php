@@ -19,7 +19,6 @@ namespace Bga\Games\weresinking;
 use Bga\GameFramework\Actions\Types\IntArrayParam;
 use Bga\GameFramework\Actions\CheckAction;
 use Bga\GameFramework\UserException;
-
 require_once(APP_GAMEMODULE_PATH . "module/table/table.game.php");
 
 class Game extends \Table
@@ -1863,7 +1862,7 @@ class Game extends \Table
         $result['endScores'] = null;
         $result['otherHands'] = null;
         $result['allChests'] = null;
-        if (intval($this->gamestate->state_id()) >= STATE_END_GAME)
+        if (intval($this->gamestate->getCurrentMainStateId()) >= STATE_END_GAME_SCORING)
         {
             $result['endScores'] = $this->getEndScores();
             $result['otherHands'] = array();
@@ -1972,6 +1971,9 @@ class Game extends \Table
 
         // Activate first player once everything has been initialized and ready.
         //$this->activeNextPlayer();
+
+        // Return my first state, check for breaches
+        return STATE_CHECK_FOR_BREACHES;
     }
 
     /**
@@ -2179,16 +2181,52 @@ class Game extends \Table
     protected function zombieTurn(array $state, int $active_player): void
     {
         $state_name = $state["name"];
+        $argFunction = 'arg' . ucfirst($state_name);
+        $args = $this->$argFunction();
 
+        // TODO Is it a problem actDeclareDial calls getCurrentPlayerId?? Probably need a default third param: playerId
+        // Probably need that backdoor installed for all of these act.* functions for zombie compatibility
         if ($state["type"] === "activeplayer") 
         {
             switch ($state_name)
             {
-                default:
-                {
-                    $this->gamestate->nextState("zombiePass");
+                case 'declareDial':
+                    $dialValue = $this->getRandomValue($args['possibleActions']);
+                    $dialLocation = $dialValue;
+
+                    // This allows the Zombie to "lie" with its dial, generally maintaining the spirit of the game with a little unpredactability
+                    // 50% honest is the level Joseph suggested, thats what he is doing for his zombie players in his playtesting
+                    $HONESTY_LEVEL = 50;
+                    if (!$args['screech'] && \bga_rand(1, 100) > $HONESTY_LEVEL)
+                        $dialLocation = $this->getRandomValue(array_diff($args['possibleActions'], [$dialValue]));
+                    $this->actDeclareDial($dialValue, $dialLocation); 
                     break;
-                }
+                    
+                case 'resolveBucket':
+                    $possibleIds = in_array('Draw', $args['possibleActions']) ? $args['possibleIdsDraw'] : $args['possibleIdsDiscard'];
+
+                    if ($args['nbr'] > 1)
+                    {
+                        $ids = [];
+                        while (count($ids) < $args['nbr'])
+                            $ids[] = $this->getRandomValue(array_diff($possibleIds, $ids));
+                        in_array('DrawMultiple', $args['possibleActions']) ? $this->actDrawMultiple($ids, $args['location']) : $this->actDiscardMultiple($ids, $args['location']);
+                    }
+                    else
+                    {
+                        $id = $this->getRandomValue($possibleIds);
+                        in_array('Draw', $args['possibleActions']) ? $this->actDraw($id, $args['location']) : $this->actDiscard($id, $args['location']);
+                    }
+                    break;
+
+                case 'resolvePlunder':
+                	break;
+
+                case 'resolvePatch':
+                	break;
+
+                case 'resolveFire':
+                	break;
             }
 
             return;
@@ -2297,13 +2335,29 @@ class Game extends \Table
     // Helper Functions! ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     public function getStateName()
     {
-        return $this->gamestate->state()['name'];
+        return $this->gamestate->getCurrentMainState()['name'];
     }
 
     public function printStateName()
     {
         $state = $this->getStateName();
         $this->debug("Current game state: $state"); 
+    }
+
+    // Both getRandomKey and getRandomValue are straight out of the BGA docs
+    private function getRandomKey(array $values): int|string|null
+    {
+        if ($values === []) {
+            return null;
+        }
+        $keys = array_keys($values);
+        return $keys[\bga_rand(0, count($keys) - 1)];
+    }
+
+    private function getRandomValue(array $values): mixed
+    {
+        $key = $this->getRandomKey($values);
+        return $key === null ? null : $values[$key];
     }
 
     public function getNextPlayer(): int
