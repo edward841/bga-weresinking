@@ -2220,13 +2220,80 @@ class Game extends \Table
                     break;
 
                 case 'resolvePlunder':
-                	break;
+                    // Normal draw from the available treasures
+                    if (in_array('Draw', $args['possibleActions']))
+                        $this->actDraw($this->getRandomValue($args['possibleIdsDraw']), $args['location']);
+                    // The Sirens' tempting tune
+                    else
+                    {
+                        // To tempting tune or not? Random for now...
+                        if ($this->getRandomBool())
+                            $this->actTemptingTune();
+                        else
+                            $this->actPass();
+                    }
+                    break;
 
                 case 'resolvePatch':
-                	break;
+                    // Initial Draw or Discard
+                    if (in_array('Draw', $args['possibleActions']))
+                    {
+                        if ($this->getRandomBool())
+                            $this->actDraw($args['possibleIdsDraw'][0], $args['location']);
+                        else
+                            $this->actDiscard($this->getRandomValue($args['possibleIdsDiscard']));
+                    }
+                    // Deciding which thing to fix
+                    else if (in_array('Patch', $args['possibleActions']))
+                    {
+                        // Fixing anything could be helpful
+                        // Should the zombie go for chests? Then the zombie would need to decide on when to use them too
+                        $patchTargets = [];
+                        foreach ($args['possibleToPatch'] as $type => $details)
+                        {
+                            if (count($details) > 0)
+                                $patchTargets[] = $type;
+                        }
+                        $type = $this->getRandomValue($patchTargets);
+                        $id = $this->getRandomValue($args['possibleToPatch'][$type]);
+                        $this->actPatch($id, $type);
+                    }
+                    // For now, zombie always contriubtes hammer if it can. Otherwise those big breaches will be near impossible to fix in big player counts...
+                    else if (in_array('ContributeHammer', $args['possibleActions']))
+                        $this->actContributeHammer(true);
+                    break;
 
                 case 'resolveFire':
-                	break;
+                    // Initial fire action, must be done
+                    if (in_array('Fire', $args['possibleActions']))
+                        $this->actFire();
+                    // Optional shoot ye treasure action if a cannon missed
+                    else if (in_array('ShootYeTreasure', $args['possibleActions']))
+                    {
+                        if ($this->getRandomBool() && count($args['possibleDiscard']) > 0)
+                        {
+                            $treasure = $this->getRandomValue($args['possibleDiscard']);
+                            $cannon = $this->getRandomValue($args['possibleToFireCannons']);
+                            $this->actShootYeTreasuere($treasure, $cannon);
+                        }
+                        else
+                            $this->actPass();
+                    }
+                    // Skullsair's special Draw action, choosing a treasure from the Skullsairs' Stash
+                    else if (in_array('Draw', $args['possibleActions']))
+                    {
+                        if ($this->getRandomBool())
+                        {
+                            $nbr = \bga_rand(1, $args['nbr']);
+                            $ids = [];
+                            while (count($ids) < $nbr)
+                                $ids[] = $this->getRandomValue(array_diff($args['possibleToDraw'], $ids));
+                            $this->actDrawMultiple($ids, $args['location'], false);
+                        }
+                        else
+                            $this->actPass();
+                    }
+                    break;
             }
 
             return;
@@ -2342,6 +2409,12 @@ class Game extends \Table
     {
         $state = $this->getStateName();
         $this->debug("Current game state: $state"); 
+    }
+
+    // Either true or false, 50/50 chance (used for zombie mode)
+    private function getRandomBool()
+    {
+        return \bga_rand(0,1) == 1;
     }
 
     // Both getRandomKey and getRandomValue are straight out of the BGA docs
